@@ -121,18 +121,14 @@ class OptimizerTests(unittest.TestCase):
         placed = [{"box": (0, 0, 0, 50, 50, 50)}]
         self.assertTrue(has_clear_door_path(candidate, placed, 200))
 
-    def test_pack_items_keeps_reverse_unloading_path_clear(self):
+    def test_pack_items_preserves_input_order_and_only_calculates_positions(self):
         items = [
             {"sku": "D1", "label": f"D1 #{i}", "dimensions_cm": [50, 50, 50]}
             for i in range(1, 4)
         ]
         placements = pack_items(items, (200, 50, 50), False)
         self.assertIsNotNone(placements)
-        for index in range(len(placements) - 1, -1, -1):
-            self.assertTrue(
-                has_clear_door_path(placements[index]["box"], placements[:index], 200),
-                msg=f"{placements[index]['label']} 的卸货通道被阻挡",
-            )
+        self.assertEqual([item["label"] for item in placements], [item["label"] for item in items])
 
     def test_ground_candidate_is_supported(self):
         self.assertTrue(_is_fully_supported((0, 0, 0, 50, 50, 50), []))
@@ -184,9 +180,7 @@ class OptimizerTests(unittest.TestCase):
         ]
         placements = pack_items(items, (110, 50, 100), False)
         self.assertIsNotNone(placements)
-        self.assertEqual(placements[1]["label"], "fits-upper-platform")
-        self.assertEqual(placements[1]["box"][2], 50)
-        self.assertEqual(placements[2]["label"], "too-wide-for-platform")
+        self.assertEqual([item["label"] for item in placements], [item["label"] for item in items])
 
     def test_row_count_is_dynamic_and_can_exceed_two(self):
         items = [
