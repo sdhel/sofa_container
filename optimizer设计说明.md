@@ -9,7 +9,7 @@
 单柜成功返回 placements 列表，每项包含 sku、label、box、original_dimensions_cm、row_index、column_index、layer_index。box 为 `(x,y,z,dx,dy,dz)`。
 - `row_index`：按所有产品的 X 起点坐标从小到大动态编号，代表排 X。
 - `column_index`：按所有产品的 Y 起点坐标从小到大动态编号，代表列 Y。
-- `layer_index`：按所有产品的 Z 起点坐标从小到大动态编号，代表层 Z。
+- `layer_index`：按支撑依赖递归计算实际物理层级；地板产品为第 1 层，非地面产品为必要支撑件最高层级加 1。
 排号和列号分别跨其他两个方向统一识别，不限定排数或列数；层级由支撑关系递归计算。无法找到完整摆放时返回 `None`。
 
 ## 3. 函数职责
