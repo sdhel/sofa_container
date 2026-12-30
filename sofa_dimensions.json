@@ -1,5 +1,6 @@
 {
-  "_说明": "请将下面的示例尺寸替换为 D1、D2、D3 实际包装尺寸，单位 cm；dimensions_cm 顺序为 [长度, 宽度, 高度]。",
+  "data_status": "SIMULATED",
+  "description": "当前为程序测试用模拟包装尺寸，不是工厂实测数据。dimensions_cm 顺序为 [长度, 宽度, 高度]，单位 cm。",
   "sofas": {
     "D1": {
       "name": "单人位",
