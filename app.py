@@ -134,13 +134,16 @@ if st.button("计算所需货柜及摆放方案", type="primary", disabled=(per_
             "random": "随机排序搜索",
             "complete": "计算完成",
         }.get(phase, "搜索中")
-        ratio = current / total if total else 1.0
-        progress_bar.progress(
-            ratio,
-            text=f"正在计算第 {current}/{total} 次 · {phase_text}",
-        )
+        status = event.get("status", "completed")
+        if status == "running":
+            ratio = (current - 1) / total if total else 0.0
+            progress_text = f"正在计算第 {current}/{total} 次 · {phase_text}"
+        else:
+            ratio = current / total if total else 1.0
+            progress_text = f"已完成第 {current}/{total} 次 · {phase_text}"
+        progress_bar.progress(ratio, text=progress_text)
         best_text = f"{best_count} 个货柜" if best_count is not None else "尚未找到完整方案"
-        progress_detail.caption(f"当前搜索：第 {current}/{total} 次；目前最佳结果：{best_text}")
+        progress_detail.caption(f"{progress_text}；目前最佳结果：{best_text}")
 
     container_plans = find_multi_container_plan(
         selected_items,
