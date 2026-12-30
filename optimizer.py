@@ -1,4 +1,4 @@
-"""纯 Python 三维装箱计算模块，不依赖 Streamlit、Pandas 或 Plotly。"""
+"""纯 Python 三维长方体装箱计算模块，不依赖 Streamlit、Pandas 或 Plotly。"""
 import random
 from itertools import permutations
 
@@ -16,6 +16,67 @@ def intersects(a, b):
         or a[1] + a[4] <= b[1] or b[1] + b[4] <= a[1]
         or a[2] + a[5] <= b[2] or b[2] + b[5] <= a[2]
     )
+
+
+def _is_fully_supported(candidate, placed, tolerance=1e-9):
+    """候选件底面必须由同一高度的已放置产品顶面完整覆盖。"""
+    x, y, z, dx, dy, dz = candidate
+    if abs(z) <= tolerance:
+        return True
+
+    x_end, y_end = x + dx, y + dy
+    support_rectangles = []
+    x_edges = {x, x_end}
+    y_edges = {y, y_end}
+
+    for item in placed:
+        ox, oy, oz, odx, ody, odz = item["box"]
+        if abs((oz + odz) - z) > tolerance:
+            continue
+        left, right = max(x, ox), min(x_end, ox + odx)
+        front, back = max(y, oy), min(y_end, oy + ody)
+        if right - left <= tolerance or back - front <= tolerance:
+            continue
+        support_rectangles.append((left, front, right, back))
+        x_edges.update((left, right))
+        y_edges.update((front, back))
+
+    if not support_rectangles:
+        return False
+
+    sorted_x = sorted(x_edges)
+    sorted_y = sorted(y_edges)
+    for x0, x1 in zip(sorted_x, sorted_x[1:]):
+        if x1 - x0 <= tolerance:
+            continue
+        for y0, y1 in zip(sorted_y, sorted_y[1:]):
+            if y1 - y0 <= tolerance:
+                continue
+            mid_x = (x0 + x1) / 2
+            mid_y = (y0 + y1) / 2
+            if not any(
+                left - tolerance <= mid_x <= right + tolerance
+                and front - tolerance <= mid_y <= back + tolerance
+                for left, front, right, back in support_rectangles
+            ):
+                return False
+    return True
+
+
+def _annotate_rows_and_layers(placements):
+    """按实际 Z 高度和 Y 位置动态生成层号、排号，不限定排数。"""
+    layer_heights = sorted({round(item["box"][2], 6) for item in placements})
+    for layer_index, layer_z in enumerate(layer_heights, start=1):
+        layer_items = [
+            item for item in placements
+            if round(item["box"][2], 6) == layer_z
+        ]
+        row_positions = sorted({round(item["box"][1], 6) for item in layer_items})
+        row_lookup = {position: index for index, position in enumerate(row_positions, start=1)}
+        for item in layer_items:
+            item["layer_index"] = layer_index
+            item["row_index"] = row_lookup[round(item["box"][1], 6)]
+    return placements
 
 
 def has_clear_door_path(candidate, placed, container_length):
@@ -55,17 +116,20 @@ def pack_items(items, container, allow_rotate=True):
             raise ValueError(f"{item.get('sku', '产品')} 尺寸必须是三个大于 0 的数字")
 
         best = None
-        for x, y, z in sorted(set(points), key=lambda p: (p[2], p[1], p[0])):
+        # 已有可用平台优先：先尝试较高 Z，再按 Y、X 排序。
+        for x, y, z in sorted(set(points), key=lambda p: (-p[2], p[1], p[0])):
             for dx, dy, dz in get_orientations(dims, allow_rotate):
                 candidate = (x, y, z, dx, dy, dz)
                 if x + dx > length or y + dy > width or z + dz > height:
                     continue
                 if any(intersects(candidate, p["box"]) for p in placed):
                     continue
+                if not _is_fully_supported(candidate, placed):
+                    continue
                 # 货柜门在 X=length 端；新件必须保留沿 +X 方向的直线出口。
                 if not has_clear_door_path(candidate, placed, length):
                     continue
-                score = (z, y, x, -(dx * dy), dz)
+                score = (-z, y, x, -(dx * dy), dz)
                 if best is None or score < best[0]:
                     best = (score, candidate)
 
@@ -93,7 +157,7 @@ def pack_items(items, container, allow_rotate=True):
                 for b in placed
             )
         ]
-    return placed
+    return _annotate_rows_and_layers(placed)
 
 
 def _candidate_orders(items):
