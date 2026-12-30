@@ -5,6 +5,7 @@ from pathlib import Path
 import streamlit as st
 
 from optimizer import find_multi_container_plan
+from loading_order import generate_loading_order
 from presentation import render_loading_results
 
 
@@ -117,16 +118,47 @@ if st.button("计算所需货柜及摆放方案", type="primary", disabled=(per_
         item["dimensions_cm"][0] * item["dimensions_cm"][1] * item["dimensions_cm"][2]
         for item in selected_items
     )
-    with st.spinner("正在计算货柜分配及每柜三维摆放位置…"):
-        container_plans = find_multi_container_plan(
-            selected_items, container, allow_rotate, search_iterations=search_iterations
+    progress_bar = st.progress(0.0, text="正在准备摆放搜索…")
+    progress_detail = st.empty()
+    progress_info = {"current": 0, "total": 0}
+
+    def update_search_progress(event):
+        current = event["current"]
+        total = event["total"]
+        phase = event["phase"]
+        best_count = event["best_container_count"]
+        progress_info["current"] = current
+        progress_info["total"] = total
+        phase_text = {
+            "deterministic": "固定排序测试",
+            "random": "随机排序搜索",
+            "complete": "计算完成",
+        }.get(phase, "搜索中")
+        ratio = current / total if total else 1.0
+        progress_bar.progress(
+            ratio,
+            text=f"正在计算第 {current}/{total} 次 · {phase_text}",
         )
+        best_text = f"{best_count} 个货柜" if best_count is not None else "尚未找到完整方案"
+        progress_detail.caption(f"当前搜索：第 {current}/{total} 次；目前最佳结果：{best_text}")
+
+    container_plans = find_multi_container_plan(
+        selected_items,
+        container,
+        allow_rotate,
+        search_iterations=search_iterations,
+        progress_callback=update_search_progress,
+    )
 
     if container_plans is None:
         st.session_state.pop(RESULT_STATE_KEY, None)
         st.error("当前算法未能将全部沙发安排到货柜。")
         st.info("可尝试更大货柜或允许旋转。启发式算法未找到方案，不代表数学上绝对装不下。")
     else:
+        # 摆放坐标完成后，独立生成安装顺序；此步骤不重新计算坐标。
+        for plan in container_plans:
+            plan["loading_order"] = generate_loading_order(plan["placements"])
+
         # 保存结果，确保动画按钮触发 Streamlit rerun 时不会丢失计算方案。
         st.session_state[RESULT_STATE_KEY] = {
             "container_plans": container_plans,
@@ -135,6 +167,7 @@ if st.button("计算所需货柜及摆放方案", type="primary", disabled=(per_
             "total_sets": total_sets,
             "total_items": total_items,
             "search_iterations": search_iterations,
+            "search_attempts": progress_info["current"],
             "container_volume": container_volume,
             "selected_volume": selected_volume,
         }
@@ -163,11 +196,11 @@ if saved_result:
     )
     result_columns = st.columns(4)
     result_columns[0].metric("所需货柜总数", total_containers)
-    result_columns[1].metric("搜索轮数", saved_search_iterations)
+    result_columns[1].metric("实际搜索次数", saved_result.get("search_attempts", saved_search_iterations))
     result_columns[2].metric("最低单柜利用率", f"{lowest_utilization:.1%}")
     result_columns[3].metric("平均单柜利用率", f"{average_utilization:.1%}")
     st.caption("当前展示的是多轮搜索找到的较优方案：优先减少货柜数量，其次提高最低单柜利用率，并尽量让各柜装载更均衡；不保证数学意义上的全局最优。")
-    st.info("装载规则：上层沙发底面必须由下层沙发顶部完整支撑；程序会动态识别层数和排数，并优先装入当前能够使用最高支撑平台的产品。位置表中的层号、排号由实际坐标计算。")
+    st.info("装载规则：摆放程序先确定所有沙发坐标；安装顺序程序再按排安排，先完成第一排，同一排按 X 位置从里向外，同一位置按底层到上层。层数和排数由实际摆放结果决定。")
 
     for plan in container_plans:
         index = plan["container_index"]
@@ -177,11 +210,11 @@ if saved_result:
             f"货柜 {index} · {summary['item_count']} 件 · 体积利用率 {summary['volume_utilization']:.1%}",
             expanded=(index == 1),
         ):
-            render_loading_results(placements, saved_container, container_index=index)
+            render_loading_results(placements, plan["loading_order"], saved_container, container_index=index)
 
 st.divider()
 st.caption(
-    "当前仅按包装长方体计算几何支撑，并使用简化的 X 方向直线门口通道；"
-    "暂未考虑实际门洞尺寸、叉车/人工搬运轨迹、重量承重、叠放强度、绑扎及安全间隙。"
+    "当前仅按包装长方体计算几何支撑；安装顺序是基于排、位置和层高的简化规则，"
+    "暂未模拟实际门洞尺寸、叉车/人工搬运轨迹、重量承重、叠放强度、绑扎及安全间隙。"
     "多柜数量由启发式算法估算，不保证货柜数量绝对最少；实际装柜前请使用真实包装尺寸并复核。"
 )
