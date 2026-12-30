@@ -44,20 +44,17 @@ def _is_fully_supported(candidate, placed, tolerance=1e-9):
 
 
 def _annotate_rows_and_layers(placements):
-    """按实际 Z 高度和 Y 位置动态生成层号、排号，不限定排数。"""
-    layer_heights = sorted({round(item["box"][2], 6) for item in placements})
-    for layer_index, layer_z in enumerate(layer_heights, start=1):
-        layer_items = [
-            item for item in placements
-            if round(item["box"][2], 6) == layer_z
-        ]
-        for item in layer_items:
-            item["layer_index"] = layer_index
-    # 排号跨所有层统一识别，保证同一物理排的上下层使用相同排号。
-    row_positions = sorted({round(item["box"][1], 6) for item in placements})
-    row_lookup = {position: index for index, position in enumerate(row_positions, start=1)}
-    for item in placements:
-        item["row_index"] = row_lookup[round(item["box"][1], 6)]
+    """按坐标起点分别生成 X 排、Y 列、Z 层编号，不限定数量。"""
+    axis_fields = (
+        (0, "row_index"),       # 排：X 货柜长度方向
+        (1, "column_index"),    # 列：Y 货柜宽度方向
+        (2, "layer_index"),     # 层：Z 货柜高度方向
+    )
+    for axis, field in axis_fields:
+        positions = sorted({round(item["box"][axis], 6) for item in placements})
+        lookup = {position: index for index, position in enumerate(positions, start=1)}
+        for item in placements:
+            item[field] = lookup[round(item["box"][axis], 6)]
     return placements
 
 
