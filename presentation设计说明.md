@@ -12,7 +12,7 @@
 ## 3. 函数职责
 - `build_placement_dataframe(placements, loading_order)`：生成中文位置明细 DataFrame，包含安装顺序、产品标识、排号、列号、层号、X/Y/Z 位置和摆放长宽高。
 - `build_loading_order_dataframe(loading_order)`：按 loading_order 当前列表顺序生成页面内安装顺序 DataFrame。必须逐行按安装顺序编号；列至少包括安装顺序、产品、排号、列号、层号、X/Y/Z 位置和摆放长宽高。
-- `build_3d_figure(placements, container)`：创建 Plotly Mesh3d，并设置货柜坐标轴范围、比例和图例；悬浮信息显示排 X、列 Y、层 Z；在 X=货柜长度端标示门口。
+- `build_3d_figure(placements, container)`：创建 Plotly Mesh3d，并设置货柜坐标轴范围、比例和图例；悬浮信息显示排 X、列 Y、按实际支撑关系计算的层 Z；在 X=货柜长度端标示门口。
 - `render_loading_results(...)`：依次显示位置明细表及其 CSV 下载、完整三维装柜图、安装顺序表及其 CSV 下载，以及逐件装柜动画。
 
 ## 4. 页面内表格与 CSV 导出
