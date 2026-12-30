@@ -7,11 +7,13 @@ import streamlit as st
 COLORS = {"D1": "#4C78A8", "D2": "#F58518", "D3": "#54A24B"}
 
 
-def build_placement_dataframe(placements):
+def build_placement_dataframe(placements, loading_order=None):
+    order_lookup = {item['label']: index for index, item in enumerate(loading_order or [], start=1)}
     rows = []
     for item in placements:
         x, y, z, dx, dy, dz = item["box"]
         rows.append({
+            "安装顺序": order_lookup.get(item["label"], ""),
             "产品": item["label"],
             "层号": item.get("layer_index", ""),
             "排号": item.get("row_index", ""),
@@ -74,16 +76,16 @@ def build_3d_figure(placements, container, title="三维装柜示意图"):
     return fig
 
 
-def render_loading_animation(placements, container, container_index=None):
+def render_loading_animation(loading_order, container, container_index=None):
     """每次点击按钮显示下一件已计算好的包装件，不改变其坐标。"""
-    total = len(placements)
+    total = len(loading_order)
     container_suffix = str(container_index) if container_index is not None else "single"
     state_key = f"loading_animation_progress_{container_suffix}"
     progress = min(int(st.session_state.get(state_key, 0)), total)
     st.session_state[state_key] = progress
 
     st.subheader("逐件装柜动画")
-    st.caption("货柜门口在 X=长度终点。动画按计算出的实际装柜顺序逐件显示；按相反顺序卸货。")
+    st.caption("动画按安装顺序显示：先完成第一排，再处理下一排；同一排按 X 位置由里向外，同一位置由底层向上层。")
     button_col, reset_col = st.columns(2)
     with button_col:
         if st.button(
@@ -106,7 +108,7 @@ def render_loading_animation(placements, container, container_index=None):
     elif total == 0:
         st.info("本柜没有需要装入的产品。")
 
-    visible_placements = placements[:progress]
+    visible_placements = loading_order[:progress]
     title = f"装柜进度：{progress}/{total} 件"
     st.plotly_chart(
         build_3d_figure(visible_placements, container, title=title),
@@ -115,9 +117,9 @@ def render_loading_animation(placements, container, container_index=None):
     )
 
 
-def render_loading_results(placements, container, container_index=None):
+def render_loading_results(placements, loading_order, container, container_index=None):
     """在 Streamlit 中展示一个货柜的装载结果。"""
-    dataframe = build_placement_dataframe(placements)
+    dataframe = build_placement_dataframe(placements, loading_order)
     title = f"货柜 {container_index} · 装柜位置明细" if container_index is not None else "装柜位置明细"
     st.subheader(title)
     st.dataframe(dataframe, use_container_width=True, hide_index=True)
@@ -135,4 +137,4 @@ def render_loading_results(placements, container, container_index=None):
         use_container_width=True,
         key=f"loading_3d_{container_index}" if container_index is not None else "loading_3d",
     )
-    render_loading_animation(placements, container, container_index)
+    render_loading_animation(loading_order, container, container_index)
