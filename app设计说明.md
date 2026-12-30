@@ -12,6 +12,7 @@ Streamlit 页面入口层，负责用户交互和模块协调。页面层不实�
 - 总套数：用户输入正整数。**页面初始默认值为 10 套。**
 - 旋转开关：是否允许包装件六面正交旋转。
 - 多轮搜索次数：用户可调的正整数，默认 30，页面允许 10 到 100 轮。
+- 底面悬挑距离：用户可调，单位 cm，页面默认 10cm；该值表示沙发底面四边各自允许超出下方支撑范围的最大距离。
 
 默认组合表示每套共 4 件沙发；默认总需求为 10 套，共 40 件（D1 20 件、D2 10 件、D3 10 件）。这些只是页面初始输入，用户仍可修改各数量。
 
@@ -33,7 +34,7 @@ Streamlit 页面入口层，负责用户交互和模块协调。页面层不实�
 
 ## 6. 调用关系
 
-1. 调用 optimizer.find_multi_container_plan(items, container, allow_rotate, search_iterations, progress_callback)；回调在每轮开始前显示“正在计算第 X/Y 次”，完成后更新进度条，并显示当前最佳柜数。
+1. 调用 optimizer.find_multi_container_plan(items, container, allow_rotate, search_iterations, progress_callback, overhang_cm)；回调在每轮开始前显示“正在计算第 X/Y 次”，完成后更新进度条，并显示当前最佳柜数。悬挑参数必须传入摆放算法。
 2. 若返回 None，展示未能安排全部产品的提示，并清除之前的结果。
 3. optimizer 只返回空间摆放结果及汇总；摆放搜索优先尝试高 weight_priority 型号，并在柜数相同时优先选择高优先级产品物理层级较低的方案。随后调用 loading_order.generate_loading_order(placements)，生成单独的 loading_order 列表。保存结果时同时保存 placements 与 loading_order。每个 placement 除产品标识和 box 外，还包含 optimizer 根据坐标生成的 layer_index、row_index。
 4. 从会话状态读取结果，将每柜 placements、loading_order 和 container 逐柜传给 presentation.render_loading_results。
@@ -46,7 +47,7 @@ Streamlit 页面入口层，负责用户交互和模块协调。页面层不实�
 
 ## 8. 当前边界
 
-不负责编辑或保存产品 JSON；多轮随机搜索不保证货柜数量全局最少。optimizer 只计算包装长方体的几何位置和完整支撑，并使用产品配置中的 weight_priority（默认 D3=3、D2=2、D1=1）作为相对轻重偏好；该数字不是 kg。loading_order 只根据已计算坐标安排顺序，不模拟实际门洞尺寸、叉车/人工搬运轨迹，也不判断实际重量、承重、堆叠强度、绑扎、安全间隙和异型产品。货柜预设尺寸是参考值。每柜分配可能跨越不同套装，不保证一套产品全部位于同一柜。
+不负责编辑或保存产品 JSON；多轮随机搜索不保证货柜数量全局最少。optimizer 只计算包装长方体的几何位置和悬挑核心支撑，并使用产品配置中的 weight_priority（默认 D3=3、D2=2、D1=1）作为相对轻重偏好；该数字不是 kg。loading_order 只根据已计算坐标安排顺序，不模拟实际门洞尺寸、叉车/人工搬运轨迹，也不判断实际重量、承重、堆叠强度、绑扎、安全间隙和异型产品。货柜预设尺寸是参考值。每柜分配可能跨越不同套装，不保证一套产品全部位于同一柜。
 
 ## 9. 修改要求
 
