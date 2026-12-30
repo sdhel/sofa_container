@@ -94,7 +94,7 @@ def build_3d_figure(placements, container, title="三维装柜示意图", loadin
         fig.add_trace(go.Scatter3d(
             x=[item["box"][0] + item["box"][3] / 2 for item in numbered_items],
             y=[item["box"][1] + item["box"][4] / 2 for item in numbered_items],
-            z=[item["box"][2] + item["box"][5] + 0.5 for item in numbered_items],
+            z=[item["box"][2] + item["box"][5] for item in numbered_items],
             mode="markers+text",
             text=[str(order_lookup[item["label"]]) for item in numbered_items],
             textposition="middle center",
