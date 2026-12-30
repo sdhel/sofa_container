@@ -98,51 +98,56 @@ def has_clear_door_path(candidate, placed, container_length):
 
 
 def pack_items(items, container, allow_rotate=True):
-    """计算给定顺序的摆放；成功返回 placements，失败返回 None。
+    """动态选择下一件产品：优先使用当前最高的完整支撑平台。
 
-    items: [{"sku": "D1", "label": "D1 单人位 #1", "dimensions_cm": [L,W,H]}]
-    container: [内部长度, 内部宽度, 内部高度]，单位 cm
+    每一步扫描所有尚未装入的产品，因此某件暂时无法放到上层时，
+    可以先跳过它，选择另一件能够使用上层平台的产品。
     """
     length, width, height = (float(v) for v in container)
     if min(length, width, height) <= 0:
         raise ValueError("货柜尺寸必须大于 0")
 
     placed = []
+    remaining = list(items)
     points = [(0.0, 0.0, 0.0)]
 
-    for item in items:
-        dims = tuple(float(v) for v in item["dimensions_cm"])
-        if len(dims) != 3 or min(dims) <= 0:
-            raise ValueError(f"{item.get('sku', '产品')} 尺寸必须是三个大于 0 的数字")
-
+    while remaining:
         best = None
-        # 已有可用平台优先：先尝试较高 Z，再按 Y、X 排序。
-        for x, y, z in sorted(set(points), key=lambda p: (-p[2], p[1], p[0])):
-            for dx, dy, dz in get_orientations(dims, allow_rotate):
-                candidate = (x, y, z, dx, dy, dz)
-                if x + dx > length or y + dy > width or z + dz > height:
-                    continue
-                if any(intersects(candidate, p["box"]) for p in placed):
-                    continue
-                if not _is_fully_supported(candidate, placed):
-                    continue
-                # 货柜门在 X=length 端；新件必须保留沿 +X 方向的直线出口。
-                if not has_clear_door_path(candidate, placed, length):
-                    continue
-                score = (-z, y, x, -(dx * dy), dz)
-                if best is None or score < best[0]:
-                    best = (score, candidate)
+        for item_index, item in enumerate(remaining):
+            dims = tuple(float(v) for v in item["dimensions_cm"])
+            if len(dims) != 3 or min(dims) <= 0:
+                raise ValueError(f"{item.get('sku', '产品')} 尺寸必须是三个大于 0 的数字")
+
+            for x, y, z in sorted(set(points), key=lambda p: (-p[2], p[1], p[0])):
+                for dx, dy, dz in get_orientations(dims, allow_rotate):
+                    candidate = (x, y, z, dx, dy, dz)
+                    if x + dx > length or y + dy > width or z + dz > height:
+                        continue
+                    if any(intersects(candidate, p["box"]) for p in placed):
+                        continue
+                    if not _is_fully_supported(candidate, placed):
+                        continue
+                    if not has_clear_door_path(candidate, placed, length):
+                        continue
+
+                    # 首先优先较高平台；同一高度按原输入顺序和位置评分。
+                    score = (-z, item_index, y, x, -(dx * dy), dz)
+                    if best is None or score < best[0]:
+                        best = (score, item_index, item, candidate)
 
         if best is None:
             return None
 
-        box = best[1]
+        _, selected_index, item, box = best
+        dims = tuple(float(v) for v in item["dimensions_cm"])
         placed.append({
             "sku": item["sku"],
             "label": item["label"],
             "box": box,
             "original_dimensions_cm": dims,
         })
+        remaining.pop(selected_index)
+
         x, y, z, dx, dy, dz = box
         for point in ((x + dx, y, z), (x, y + dy, z), (x, y, z + dz)):
             if point[0] <= length and point[1] <= width and point[2] <= height:
@@ -158,7 +163,6 @@ def pack_items(items, container, allow_rotate=True):
             )
         ]
     return _annotate_rows_and_layers(placed)
-
 
 def _candidate_orders(items):
     sorters = (
