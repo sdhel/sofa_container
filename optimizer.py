@@ -325,7 +325,7 @@ def find_multi_container_plan(
     if not isinstance(search_iterations, int) or isinstance(search_iterations, bool) or search_iterations <= 0:
         raise ValueError("search_iterations 必须是大于 0 的整数")
     overhang_cm = float(overhang_cm)
-    if not __import__('math').isfinite(overhang_cm) or overhang_cm < 0:
+    if not isfinite(overhang_cm) or overhang_cm < 0:
         raise ValueError("overhang_cm 必须是大于或等于 0 的有限数值")
     if not items:
         if progress_callback:
