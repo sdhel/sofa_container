@@ -1,6 +1,12 @@
+import csv
+import io
 import unittest
 
-from presentation import build_loading_order_dataframe
+from presentation import (
+    build_loading_order_dataframe,
+    build_loading_order_csv,
+    build_placement_csv,
+)
 
 
 def placement(label, row, layer, box):
@@ -54,6 +60,29 @@ class LoadingOrderTableTests(unittest.TestCase):
         before = [item["label"] for item in loading_order]
         build_loading_order_dataframe(loading_order)
         self.assertEqual([item["label"] for item in loading_order], before)
+
+    def test_loading_order_csv_keeps_order_and_utf8_bom(self):
+        loading_order = [
+            placement("里侧底层", 1, 1, (0, 0, 0, 50, 50, 50)),
+            placement("靠门上层", 1, 2, (100, 0, 50, 50, 50, 50)),
+        ]
+        csv_bytes = build_loading_order_csv(loading_order)
+        self.assertTrue(csv_bytes.startswith(b"\\xef\\xbb\\xbf"))
+        rows = list(csv.DictReader(io.StringIO(csv_bytes.decode("utf-8-sig"))))
+        self.assertEqual([row["产品"] for row in rows], ["里侧底层", "靠门上层"])
+        self.assertEqual([row["安装顺序"] for row in rows], ["1", "2"])
+
+    def test_placement_csv_exports_position_rows_with_utf8_bom(self):
+        placements = [
+            placement("沙发D1", 2, 1, (10, 20, 0, 50, 60, 70)),
+        ]
+        csv_bytes = build_placement_csv(placements)
+        self.assertTrue(csv_bytes.startswith(b"\\xef\\xbb\\xbf"))
+        rows = list(csv.DictReader(io.StringIO(csv_bytes.decode("utf-8-sig"))))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["产品"], "沙发D1")
+        self.assertEqual(rows[0]["排号"], "2")
+        self.assertEqual(rows[0]["X位置(cm)"], "10")
 
 
 if __name__ == "__main__":
