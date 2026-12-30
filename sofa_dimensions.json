@@ -1,0 +1,18 @@
+{
+  "data_status": "SIMULATED",
+  "description": "当前为程序测试用模拟包装尺寸，不是工厂实测数据。dimensions_cm 顺序为 [长度, 宽度, 高度]，单位 cm。",
+  "sofas": {
+    "D1": {
+      "name": "单人位",
+      "dimensions_cm": [100, 90, 85]
+    },
+    "D2": {
+      "name": "双人位",
+      "dimensions_cm": [160, 90, 85]
+    },
+    "D3": {
+      "name": "三人位",
+      "dimensions_cm": [210, 90, 85]
+    }
+  }
+}
