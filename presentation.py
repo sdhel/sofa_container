@@ -47,6 +47,18 @@ def build_3d_figure(placements, container, title="三维装柜示意图"):
         ))
 
     length, width, height = container
+    # 货柜门口位于 X=length 端，用红色矩形线框标示。
+    door_y = [0, width, width, 0, 0]
+    door_z = [0, 0, height, height, 0]
+    fig.add_trace(go.Scatter3d(
+        x=[length] * 5,
+        y=door_y,
+        z=door_z,
+        mode="lines",
+        line=dict(color="#E45756", width=7),
+        name="货柜门口（X终点）",
+        hoverinfo="name",
+    ))
     fig.update_layout(
         title=title,
         scene=dict(
@@ -70,7 +82,7 @@ def render_loading_animation(placements, container, container_index=None):
     st.session_state[state_key] = progress
 
     st.subheader("逐件装柜动画")
-    st.caption("每点击一次装入一件；显示顺序采用上方计算完成的摆放方案，不代表实际现场装货顺序。")
+    st.caption("货柜门口在 X=长度终点。每点击一次装入一件；按当前顺序装柜，建议按相反顺序卸货。")
     button_col, reset_col = st.columns(2)
     with button_col:
         if st.button(
