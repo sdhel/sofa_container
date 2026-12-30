@@ -11,6 +11,7 @@ Streamlit 页面入口层，负责用户交互和模块协调。页面层不实�
 - 每套配置：D1、D2、D3 分别输入非负整数，表示一套中各型号包装件数。
 - 总套数：用户输入正整数。
 - 旋转开关：是否允许包装件六面正交旋转。
+- 多轮搜索次数：用户可调的正整数，默认 30，页面允许 10 到 100 轮。
 
 ## 3. 配置读取与校验
 
@@ -27,18 +28,19 @@ Streamlit 页面入口层，负责用户交互和模块协调。页面层不实�
 
 ## 5. 调用关系
 
-1. 调用 `optimizer.find_multi_container_plan(items, container, allow_rotate)`。
-2. 若返回 `None`，展示未能安排全部产品的提示，并说明启发式搜索限制。
-3. 若成功，结果为按柜分组的列表，每组包含 `container_index`、`placements`、`summary`。
-4. 将每柜 placements 和 container 逐柜传给 `presentation.render_loading_results`。
+1. 调用 `optimizer.find_multi_container_plan(items, container, allow_rotate, search_iterations)`。
+2. 搜索轮数来自页面控件，显示搜索进度或运行提示。
+3. 若返回 `None`，展示未能安排全部产品的提示，并说明启发式搜索限制。
+4. 若成功，结果为按柜分组的列表，每组包含 `container_index`、`placements`、`summary`。
+5. 将每柜 placements 和 container 逐柜传给 `presentation.render_loading_results`。
 
 ## 6. 页面输出
 
-展示总套数、每套组合、沙发总件数、所需货柜总数；逐柜展示件数、体积利用率、位置明细、CSV 下载和三维装柜图。
+展示总套数、每套组合、沙发总件数、搜索轮数、所需货柜总数；逐柜展示件数、体积利用率、位置明细、CSV 下载和三维装柜图。结果摘要突出最低单柜利用率和平均单柜利用率，便于判断尾柜是否偏低。
 
 ## 7. 当前边界
 
-不负责编辑或保存产品 JSON；不保证货柜数量全局最少；不处理重量、承重、门洞、装卸顺序、安全间隙和异型产品。货柜预设尺寸是参考值。每柜分配可能跨越不同套装，不保证一套产品全部位于同一柜。
+不负责编辑或保存产品 JSON；多轮随机搜索不保证货柜数量全局最少；不处理重量、承重、门洞、装卸顺序、安全间隙和异型产品。货柜预设尺寸是参考值。每柜分配可能跨越不同套装，不保证一套产品全部位于同一柜。
 
 ## 8. 修改要求
 
