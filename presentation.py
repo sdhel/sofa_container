@@ -65,8 +65,8 @@ def build_loading_order_csv(loading_order):
     return build_loading_order_dataframe(loading_order).to_csv(index=False).encode("utf-8-sig")
 
 
-def build_3d_figure(placements, container, title="三维装柜示意图"):
-    """按传入的 placements 绘图；允许空列表以显示尚未装货的空柜。"""
+def build_3d_figure(placements, container, title="三维装柜示意图", loading_order=None):
+    """绘制摆放结果，并按 loading_order 在每件产品顶部标注安装顺序编号。"""
     fig = go.Figure()
     for item in placements:
         x, y, z, dx, dy, dz = item["box"]
@@ -86,6 +86,23 @@ def build_3d_figure(placements, container, title="三维装柜示意图"):
             name=item["label"],
             hovertext=f"{item['label']} · 排X{item.get('row_index', '?')} 列Y{item.get('column_index', '?')} 层Z{item.get('layer_index', '?')} · {dx:g}×{dy:g}×{dz:g} cm",
             hoverinfo="text",
+        ))
+
+    order_lookup = {item["label"]: number for number, item in enumerate(loading_order or [], start=1)}
+    numbered_items = [item for item in placements if item["label"] in order_lookup]
+    if numbered_items:
+        fig.add_trace(go.Scatter3d(
+            x=[item["box"][0] + item["box"][3] / 2 for item in numbered_items],
+            y=[item["box"][1] + item["box"][4] / 2 for item in numbered_items],
+            z=[item["box"][2] + item["box"][5] + 0.5 for item in numbered_items],
+            mode="markers+text",
+            text=[str(order_lookup[item["label"]]) for item in numbered_items],
+            textposition="middle center",
+            textfont=dict(size=13, color="#202020"),
+            marker=dict(size=10, color="white", line=dict(color="#202020", width=2)),
+            name="安装顺序编号",
+            customdata=[[item["label"]] for item in numbered_items],
+            hovertemplate="安装顺序 %{text}<br>%{customdata[0]}<extra></extra>",
         ))
 
     length, width, height = container
@@ -149,7 +166,7 @@ def render_loading_animation(loading_order, container, container_index=None):
     visible_placements = loading_order[:progress]
     title = f"装柜进度：{progress}/{total} 件"
     st.plotly_chart(
-        build_3d_figure(visible_placements, container, title=title),
+        build_3d_figure(visible_placements, container, title=title, loading_order=loading_order),
         use_container_width=True,
         key=f"loading_animation_3d_{container_suffix}",
     )
@@ -172,7 +189,7 @@ def render_loading_results(placements, loading_order, container, container_index
     )
     st.subheader(f"货柜 {container_index} · 三维装柜图" if container_index is not None else "三维装柜图")
     st.plotly_chart(
-        build_3d_figure(placements, container),
+        build_3d_figure(placements, container, loading_order=loading_order),
         use_container_width=True,
         key=f"loading_3d_{container_index}" if container_index is not None else "loading_3d",
     )
