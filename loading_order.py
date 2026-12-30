@@ -26,23 +26,23 @@ def _sort_key(item):
     )
 
 
-def generate_loading_order(placements):
+def generate_loading_order(placements, overhang_cm=0.0):
     """先满足支撑依赖，再按 X 排、实际支撑层级、Y 列生成安装顺序。
 
     上层产品必须等待完整承托它的下层产品安装。每次只从当前依赖已满足
     的产品中选择排序最靠前的一件，因而不会让上层越过尚未安装的平台。
     返回新的列表和新的字典对象，不修改输入及 box 坐标。
     """
-    items = annotate_support_layers(placements)
+    items = annotate_support_layers(placements, overhang_cm=overhang_cm)
     dependencies = {index: set() for index in range(len(items))}
 
     for upper_index, upper in enumerate(items):
         if float(upper["box"][2]) <= 1e-9:
             continue
-        support_indices = supporting_indices(upper_index, items)
+        support_indices = supporting_indices(upper_index, items, overhang_cm=overhang_cm)
         if not support_indices:
             raise ValueError(
-                f"产品 {upper.get('label', upper_index)} 位于非地面但找不到连续完整支撑平台"
+                f"产品 {upper.get('label', upper_index)} 位于非地面但找不到有效支撑核心平台"
             )
         dependencies[upper_index].update(support_indices)
 
