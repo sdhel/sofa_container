@@ -8,6 +8,7 @@ from presentation import (
     build_3d_figure,
     build_placement_csv,
     build_placement_dataframe,
+    filter_placements_by_layer,
 )
 
 
@@ -111,6 +112,39 @@ class LoadingOrderTableTests(unittest.TestCase):
     def test_3d_figure_without_loading_order_remains_compatible(self):
         figure = build_3d_figure([], (200, 100, 100))
         self.assertFalse(any(trace.name == "安装顺序编号" for trace in figure.data))
+
+    def test_layer_filter_only_returns_requested_physical_layer(self):
+        placements = [
+            placement("ground", 1, 1, 1, (0, 0, 0, 50, 50, 50)),
+            placement("upper", 1, 1, 2, (0, 0, 50, 50, 50, 50)),
+            placement("top", 1, 1, 3, (0, 0, 100, 50, 50, 50)),
+        ]
+        self.assertEqual([item["label"] for item in filter_placements_by_layer(placements, 1)], ["ground"])
+        self.assertEqual([item["label"] for item in filter_placements_by_layer(placements, 2)], ["upper"])
+        self.assertEqual([item["label"] for item in filter_placements_by_layer(placements, 3)], ["top"])
+
+    def test_all_layers_filter_preserves_all_placements(self):
+        placements = [
+            placement("ground", 1, 1, 1, (0, 0, 0, 50, 50, 50)),
+            placement("upper", 1, 1, 2, (0, 0, 50, 50, 50, 50)),
+            placement("top", 1, 1, 3, (0, 0, 100, 50, 50, 50)),
+        ]
+        self.assertEqual(
+            [item["label"] for item in filter_placements_by_layer(placements)],
+            ["ground", "upper", "top"],
+        )
+
+    def test_filtered_figure_keeps_original_installation_numbers(self):
+        placements = [
+            placement("ground", 1, 1, 1, (0, 0, 0, 50, 50, 50)),
+            placement("upper", 1, 1, 2, (0, 0, 50, 50, 50, 50)),
+            placement("top", 1, 1, 3, (0, 0, 100, 50, 50, 50)),
+        ]
+        loading_order = [placements[0], placements[1], placements[2]]
+        visible = filter_placements_by_layer(placements, 2)
+        figure = build_3d_figure(visible, (200, 100, 200), loading_order=loading_order)
+        number_trace = next(trace for trace in figure.data if trace.name == "安装顺序编号")
+        self.assertEqual(list(number_trace.text), ["2"])
 
 if __name__ == "__main__":
     unittest.main()
