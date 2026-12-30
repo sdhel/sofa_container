@@ -141,12 +141,26 @@ class OptimizerTests(unittest.TestCase):
         self.assertTrue(_is_fully_supported((0, 0, 50, 50, 50, 50), placed))
         self.assertFalse(_is_fully_supported((0, 0, 50, 60, 50, 50), placed))
 
-    def test_multiple_products_can_form_a_complete_support_platform(self):
+    def test_multiple_products_cannot_be_combined_as_one_support_platform(self):
         placed = [
             {"box": (0, 0, 0, 50, 50, 50)},
             {"box": (50, 0, 0, 50, 50, 50)},
         ]
-        self.assertTrue(_is_fully_supported((0, 0, 50, 100, 50, 40), placed))
+        self.assertFalse(_is_fully_supported((0, 0, 50, 100, 50, 40), placed))
+
+    def test_d3_sized_base_cannot_be_supported_by_d1_sized_base(self):
+        # D1 顶面为 100 x 90；D3 底面为 210 x 90，长度明显超出。
+        placed = [{"box": (0, 0, 0, 100, 90, 85)}]
+        self.assertFalse(_is_fully_supported((0, 0, 85, 210, 90, 85), placed))
+
+    def test_larger_single_platform_can_support_smaller_item(self):
+        placed = [{"box": (0, 0, 0, 210, 90, 85)}]
+        self.assertTrue(_is_fully_supported((0, 0, 85, 100, 90, 85), placed))
+
+    def test_support_uses_rotated_candidate_footprint(self):
+        # 候选件已经按旋转后的 dx=90, dy=210 传入；下层平台无法包含其 Y 尺寸。
+        placed = [{"box": (0, 0, 0, 210, 100, 85)}]
+        self.assertFalse(_is_fully_supported((0, 0, 85, 90, 210, 85), placed))
 
     def test_support_gap_is_rejected(self):
         placed = [
