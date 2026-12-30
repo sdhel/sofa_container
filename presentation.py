@@ -28,6 +28,11 @@ def build_placement_dataframe(placements, loading_order=None):
 
 
 
+def build_placement_csv(placements, loading_order=None):
+    """将位置明细导出为带 UTF-8 BOM 的 CSV 字节。"""
+    return build_placement_dataframe(placements, loading_order).to_csv(index=False).encode("utf-8-sig")
+
+
 def build_loading_order_dataframe(loading_order):
     """严格按传入的 loading_order 顺序生成独立安装顺序表。"""
     columns = [
@@ -51,6 +56,11 @@ def build_loading_order_dataframe(loading_order):
             "摆放高度(cm)": round(dz, 1),
         })
     return pd.DataFrame(rows, columns=columns)
+
+
+def build_loading_order_csv(loading_order):
+    """将安装顺序导出为带 UTF-8 BOM 的 CSV 字节，保持原始顺序。"""
+    return build_loading_order_dataframe(loading_order).to_csv(index=False).encode("utf-8-sig")
 
 
 def build_3d_figure(placements, container, title="三维装柜示意图"):
@@ -149,6 +159,14 @@ def render_loading_results(placements, loading_order, container, container_index
     title = f"货柜 {container_index} · 装柜位置明细" if container_index is not None else "装柜位置明细"
     st.subheader(title)
     st.dataframe(dataframe, use_container_width=True, hide_index=True)
+    container_suffix = f"_{container_index}" if container_index is not None else ""
+    st.download_button(
+        "下载位置明细 CSV",
+        data=build_placement_csv(placements, loading_order),
+        file_name=f"container{container_suffix}_placement_details.csv" if container_index is not None else "placement_details.csv",
+        mime="text/csv",
+        key=f"download_placements{container_suffix}",
+    )
     st.subheader(f"货柜 {container_index} · 三维装柜图" if container_index is not None else "三维装柜图")
     st.plotly_chart(
         build_3d_figure(placements, container),
@@ -159,5 +177,12 @@ def render_loading_results(placements, loading_order, container, container_index
     st.subheader(f"货柜 {container_index} · 安装顺序表" if container_index is not None else "安装顺序表")
     loading_order_dataframe = build_loading_order_dataframe(loading_order)
     st.dataframe(loading_order_dataframe, use_container_width=True, hide_index=True)
+    st.download_button(
+        "下载安装顺序 CSV",
+        data=build_loading_order_csv(loading_order),
+        file_name=f"container{container_suffix}_loading_order.csv" if container_index is not None else "loading_order.csv",
+        mime="text/csv",
+        key=f"download_loading_order{container_suffix}",
+    )
 
     render_loading_animation(loading_order, container, container_index)
