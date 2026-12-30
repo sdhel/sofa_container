@@ -19,31 +19,33 @@ Streamlit 页面入口层，负责用户交互和模块协调。页面层不实�
 
 ## 4. 需求展开
 
-每套数量分别记为 `per_set_quantities`。按总套数展开为逐件 items 列表，件数为每套各型号数量乘以总套数。每项包含：
-- `sku`：型号代码。
-- `label`：包含型号、名称、套数序号和件序号的唯一显示标识。
-- `dimensions_cm`：JSON 中的原始长宽高。
+每套数量分别记为 `per_set_quantities`。按总套数展开为逐件 items 列表，件数为每套各型号数量乘以总套数。每项包含 `sku`、唯一 `label` 和 `dimensions_cm`。若每套三种型号数量全为 0，禁止开始计算。
 
-若每套三种型号数量全为 0，禁止开始计算。总件数显示为每套件数乘以总套数。
+## 5. 计算结果会话状态
 
-## 5. 调用关系
+计算按钮执行时，页面将完整计算结果及其展示所需元数据保存到 `st.session_state["loading_result"]`，至少包括 container_plans、container、container_name、total_sets、total_items、search_iterations、container_volume、selected_volume。计算失败时清除旧结果，避免继续展示过期方案。
+
+结果展示必须放在计算按钮代码块之外，从 session_state 读取。这样 Streamlit 因动画按钮触发 rerun 时，计算结果仍然存在，不必重复计算。
+
+用户再次点击计算按钮时，用新结果替换旧结果。页面刷新/会话结束后允许结果丢失；不要求跨浏览器会话持久保存。
+
+## 6. 调用关系
 
 1. 调用 `optimizer.find_multi_container_plan(items, container, allow_rotate, search_iterations)`。
-2. 搜索轮数来自页面控件，显示搜索进度或运行提示。
-3. 若返回 `None`，展示未能安排全部产品的提示，并说明启发式搜索限制。
-4. 若成功，结果为按柜分组的列表，每组包含 `container_index`、`placements`、`summary`。
-5. 将每柜 placements 和 container 逐柜传给 `presentation.render_loading_results`。
+2. 若返回 `None`，展示未能安排全部产品的提示，并清除之前的结果。
+3. 若成功，结果为按柜分组的列表，每组包含 `container_index`、`placements`、`summary`，保存到会话状态。
+4. 从会话状态读取结果，将每柜 placements 和 container 逐柜传给 `presentation.render_loading_results`。
 
-## 6. 页面输出
+## 7. 页面输出
 
 展示总套数、每套组合、沙发总件数、搜索轮数、所需货柜总数；逐柜展示件数、体积利用率、位置明细、CSV、完整三维装柜图和逐件装柜动画。结果摘要突出最低单柜利用率和平均单柜利用率。
 
-逐件动画由 presentation 模块管理：每柜独立进度，点击一次“装入下一件”只显示该柜下一件，点击“重新开始动画”回到空柜；不自动播放。动画显示最终方案中的摆放顺序，不参与重新计算。
+逐件动画由 presentation 模块管理：每柜独立进度，点击一次“装入下一件”只显示该柜下一件，点击“重新开始动画”回到空柜；不自动播放。动画显示最终方案中的摆放顺序，不参与重新计算。动画按钮触发页面 rerun 后，app 必须仍从会话状态恢复计算结果。
 
-## 7. 当前边界
+## 8. 当前边界
 
 不负责编辑或保存产品 JSON；多轮随机搜索不保证货柜数量全局最少；不处理重量、承重、门洞、装卸顺序、安全间隙和异型产品。货柜预设尺寸是参考值。每柜分配可能跨越不同套装，不保证一套产品全部位于同一柜。
 
-## 8. 修改要求
+## 9. 修改要求
 
 新增型号、改变配置结构、数量规则、货柜输入或调用接口时，先更新本说明及受影响模块说明，再修改代码。页面交互变化需手工验证。
