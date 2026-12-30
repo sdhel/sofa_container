@@ -13,6 +13,8 @@ def build_placement_dataframe(placements):
         x, y, z, dx, dy, dz = item["box"]
         rows.append({
             "产品": item["label"],
+            "层号": item.get("layer_index", ""),
+            "排号": item.get("row_index", ""),
             "X位置(cm)": round(x, 1),
             "Y位置(cm)": round(y, 1),
             "Z位置(cm)": round(z, 1),
@@ -42,12 +44,11 @@ def build_3d_figure(placements, container, title="三维装柜示意图"):
             color=COLORS.get(item["sku"], "#888888"),
             opacity=0.68,
             name=item["label"],
-            hovertext=f"{item['label']} · {dx:g}×{dy:g}×{dz:g} cm",
+            hovertext=f"{item['label']} · 层{item.get('layer_index', '?')} 排{item.get('row_index', '?')} · {dx:g}×{dy:g}×{dz:g} cm",
             hoverinfo="text",
         ))
 
     length, width, height = container
-    # 货柜门口位于 X=length 端，用红色矩形线框标示。
     door_y = [0, width, width, 0, 0]
     door_z = [0, 0, height, height, 0]
     fig.add_trace(go.Scatter3d(
@@ -82,7 +83,7 @@ def render_loading_animation(placements, container, container_index=None):
     st.session_state[state_key] = progress
 
     st.subheader("逐件装柜动画")
-    st.caption("货柜门口在 X=长度终点。每点击一次装入一件；按当前顺序装柜，建议按相反顺序卸货。")
+    st.caption("货柜门口在 X=长度终点。动画按计算出的实际装柜顺序逐件显示；按相反顺序卸货。")
     button_col, reset_col = st.columns(2)
     with button_col:
         if st.button(
