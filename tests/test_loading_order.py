@@ -3,11 +3,11 @@ import unittest
 from loading_order import generate_loading_order
 
 
-def item(label, x, y, z, row=None, column=None, layer=None):
+def item(label, x, y, z, row=None, column=None, layer=None, size=(50, 50, 50)):
     result = {
         "sku": "D1",
         "label": label,
-        "box": (x, y, z, 50, 50, 50),
+        "box": (x, y, z, *size),
     }
     if row is not None:
         result["row_index"] = row
@@ -43,6 +43,27 @@ class LoadingOrderTests(unittest.TestCase):
             [entry["label"] for entry in ordered],
             ["bottom-y1", "bottom-y2", "bottom-y3", "upper-y1"],
         )
+
+    def test_all_parts_of_combined_platform_precede_upper_sofa(self):
+        placements = [
+            item("upper", 0, 0, 50, 1, 1, 2, (100, 50, 50)),
+            item("base-right", 50, 0, 0, 1, 2, 1),
+            item("base-left", 0, 0, 0, 1, 1, 1),
+        ]
+        ordered = generate_loading_order(placements)
+        self.assertEqual(
+            [entry["label"] for entry in ordered],
+            ["base-left", "base-right", "upper"],
+        )
+
+    def test_platform_with_gap_cannot_support_upper_sofa(self):
+        placements = [
+            item("upper", 0, 0, 50, 1, 1, 2, (100, 50, 50)),
+            item("base-left", 0, 0, 0, 1, 1, 1, (49, 50, 50)),
+            item("base-right", 50, 0, 0, 1, 2, 1),
+        ]
+        with self.assertRaises(ValueError):
+            generate_loading_order(placements)
 
     def test_support_chain_is_installed_from_ground_up(self):
         placements = [
