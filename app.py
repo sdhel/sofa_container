@@ -155,6 +155,7 @@ if st.button("计算所需货柜及摆放方案", type="primary", disabled=(per_
         allow_rotate,
         search_iterations=search_iterations,
         progress_callback=update_search_progress,
+        overhang_cm=overhang_cm,
     )
 
     if container_plans is None:
@@ -164,7 +165,9 @@ if st.button("计算所需货柜及摆放方案", type="primary", disabled=(per_
     else:
         # 摆放坐标完成后，独立生成安装顺序；此步骤不重新计算坐标。
         for plan in container_plans:
-            plan["loading_order"] = generate_loading_order(plan["placements"])
+            plan["loading_order"] = generate_loading_order(
+                plan["placements"], overhang_cm=overhang_cm
+            )
 
         # 保存结果，确保动画按钮触发 Streamlit rerun 时不会丢失计算方案。
         st.session_state[RESULT_STATE_KEY] = {
@@ -174,6 +177,7 @@ if st.button("计算所需货柜及摆放方案", type="primary", disabled=(per_
             "total_sets": total_sets,
             "total_items": total_items,
             "search_iterations": search_iterations,
+            "overhang_cm": overhang_cm,
             "search_attempts": progress_info["current"],
             "container_volume": container_volume,
             "selected_volume": selected_volume,
@@ -206,7 +210,10 @@ if saved_result:
     result_columns[1].metric("实际搜索次数", saved_result.get("search_attempts", saved_search_iterations))
     result_columns[2].metric("最低单柜利用率", f"{lowest_utilization:.1%}")
     result_columns[3].metric("平均单柜利用率", f"{average_utilization:.1%}")
-    st.caption("当前展示的是多轮搜索找到的较优方案：优先减少货柜数量；柜数相同时，优先降低 D3、D2 等高优先级产品的物理层级，再比较堆叠倒置和货柜利用率。不保证数学意义上的全局最优。")
+    st.caption(
+        f"当前展示的是多轮搜索找到的较优方案：优先减少货柜数量；柜数相同时，优先降低 D3、D2 等高优先级产品的物理层级。"
+        f"底面四边最大悬挑距离：{saved_result.get('overhang_cm', 0):g} cm。不保证数学意义上的全局最优。"
+    )
     st.info("装载规则：摆放程序先确定所有沙发坐标；安装顺序程序再按排安排，先完成第一排，同一排按 X 位置从里向外，同一位置按底层到上层。层数和排数由实际摆放结果决定。")
 
     for plan in container_plans:
