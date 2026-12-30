@@ -1,6 +1,7 @@
 import unittest
 
 from optimizer import (
+    _is_fully_supported,
     _plan_score,
     find_loading_plan,
     find_multi_container_plan,
@@ -92,9 +93,7 @@ class OptimizerTests(unittest.TestCase):
         self.assertLessEqual(len(expanded), len(baseline))
 
     def test_plan_score_prefers_fewer_containers(self):
-        one_container = [{
-            "summary": {"volume_utilization": 0.3}
-        }]
+        one_container = [{"summary": {"volume_utilization": 0.3}}]
         two_containers = [
             {"summary": {"volume_utilization": 0.9}},
             {"summary": {"volume_utilization": 0.9}},
@@ -112,9 +111,7 @@ class OptimizerTests(unittest.TestCase):
         ]
         self.assertLess(_plan_score(balanced), _plan_score(unbalanced))
 
-
     def test_door_path_rejects_box_behind_existing_box_in_same_yz_lane(self):
-        # Door is at X=200; the candidate's exit path is blocked by an existing box.
         candidate = (0, 0, 0, 50, 50, 50)
         placed = [{"box": (50, 0, 0, 50, 50, 50)}]
         self.assertFalse(has_clear_door_path(candidate, placed, 200))
@@ -126,24 +123,70 @@ class OptimizerTests(unittest.TestCase):
 
     def test_pack_items_keeps_reverse_unloading_path_clear(self):
         items = [
-            {"sku": "D1", "label": "D1 #1", "dimensions_cm": [50, 50, 50]},
-            {"sku": "D1", "label": "D1 #2", "dimensions_cm": [50, 50, 50]},
-            {"sku": "D1", "label": "D1 #3", "dimensions_cm": [50, 50, 50]},
+            {"sku": "D1", "label": f"D1 #{i}", "dimensions_cm": [50, 50, 50]}
+            for i in range(1, 4)
         ]
         placements = pack_items(items, (200, 50, 50), False)
         self.assertIsNotNone(placements)
         for index in range(len(placements) - 1, -1, -1):
-            current = placements[index]["box"]
-            earlier = placements[:index]
             self.assertTrue(
-                has_clear_door_path(current, earlier, 200),
+                has_clear_door_path(placements[index]["box"], placements[:index], 200),
                 msg=f"{placements[index]['label']} 的卸货通道被阻挡",
             )
 
-    def test_search_iterations_must_be_positive_integer(self):
-        items = [
-            {"sku": "D1", "label": "D1 #1", "dimensions_cm": [20, 20, 20]}
+    def test_ground_candidate_is_supported(self):
+        self.assertTrue(_is_fully_supported((0, 0, 0, 50, 50, 50), []))
+
+    def test_upper_candidate_without_platform_is_rejected(self):
+        self.assertFalse(_is_fully_supported((0, 0, 50, 50, 50, 50), []))
+
+    def test_single_platform_must_cover_entire_footprint(self):
+        placed = [{"box": (0, 0, 0, 50, 50, 50)}]
+        self.assertTrue(_is_fully_supported((0, 0, 50, 50, 50, 50), placed))
+        self.assertFalse(_is_fully_supported((0, 0, 50, 60, 50, 50), placed))
+
+    def test_multiple_products_can_form_a_complete_support_platform(self):
+        placed = [
+            {"box": (0, 0, 0, 50, 50, 50)},
+            {"box": (50, 0, 0, 50, 50, 50)},
         ]
+        self.assertTrue(_is_fully_supported((0, 0, 50, 100, 50, 40), placed))
+
+    def test_support_gap_is_rejected(self):
+        placed = [
+            {"box": (0, 0, 0, 49, 50, 50)},
+            {"box": (50, 0, 0, 50, 50, 50)},
+        ]
+        self.assertFalse(_is_fully_supported((0, 0, 50, 100, 50, 40), placed))
+
+    def test_support_surfaces_at_different_heights_cannot_be_combined(self):
+        placed = [
+            {"box": (0, 0, 0, 50, 50, 50)},
+            {"box": (50, 0, 10, 50, 50, 40)},
+        ]
+        self.assertFalse(_is_fully_supported((0, 0, 50, 100, 50, 40), placed))
+
+    def test_upper_level_is_used_when_a_full_platform_is_available(self):
+        items = [
+            {"sku": "D1", "label": "bottom", "dimensions_cm": [50, 50, 50]},
+            {"sku": "D1", "label": "top", "dimensions_cm": [50, 50, 50]},
+        ]
+        placements = pack_items(items, (50, 50, 100), False)
+        self.assertIsNotNone(placements)
+        self.assertEqual(placements[1]["box"][2], 50)
+        self.assertEqual(placements[1]["layer_index"], 2)
+
+    def test_row_count_is_dynamic_and_can_exceed_two(self):
+        items = [
+            {"sku": "D1", "label": f"row-{i}", "dimensions_cm": [50, 50, 50]}
+            for i in range(1, 4)
+        ]
+        placements = pack_items(items, (50, 150, 50), False)
+        self.assertIsNotNone(placements)
+        self.assertEqual({item["row_index"] for item in placements}, {1, 2, 3})
+
+    def test_search_iterations_must_be_positive_integer(self):
+        items = [{"sku": "D1", "label": "D1 #1", "dimensions_cm": [20, 20, 20]}]
         with self.assertRaises(ValueError):
             find_multi_container_plan(items, (100, 100, 100), search_iterations=0)
 
