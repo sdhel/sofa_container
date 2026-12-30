@@ -15,6 +15,7 @@ source .venv/bin/activate
 
 pip install -r requirements.txt
 streamlit run app.py
+streamlit run app.py --logger.level=debug
 ```
 
 浏览器打开 Streamlit 提示的地址，通常是 http://localhost:8501。
