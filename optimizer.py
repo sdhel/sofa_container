@@ -19,48 +19,28 @@ def intersects(a, b):
 
 
 def _is_fully_supported(candidate, placed, tolerance=1e-9):
-    """候选件底面必须由同一高度的已放置产品顶面完整覆盖。"""
+    """候选件底面必须被同一件下层产品的顶部完整包含。"""
     x, y, z, dx, dy, dz = candidate
     if abs(z) <= tolerance:
         return True
 
     x_end, y_end = x + dx, y + dy
-    support_rectangles = []
-    x_edges = {x, x_end}
-    y_edges = {y, y_end}
-
     for item in placed:
         ox, oy, oz, odx, ody, odz = item["box"]
         if abs((oz + odz) - z) > tolerance:
             continue
-        left, right = max(x, ox), min(x_end, ox + odx)
-        front, back = max(y, oy), min(y_end, oy + ody)
-        if right - left <= tolerance or back - front <= tolerance:
-            continue
-        support_rectangles.append((left, front, right, back))
-        x_edges.update((left, right))
-        y_edges.update((front, back))
 
-    if not support_rectangles:
-        return False
+        # 必须由单件下层产品独立承托，禁止拼接多个产品的顶面。
+        fully_contained = (
+            ox - tolerance <= x
+            and oy - tolerance <= y
+            and ox + odx + tolerance >= x_end
+            and oy + ody + tolerance >= y_end
+        )
+        if fully_contained:
+            return True
 
-    sorted_x = sorted(x_edges)
-    sorted_y = sorted(y_edges)
-    for x0, x1 in zip(sorted_x, sorted_x[1:]):
-        if x1 - x0 <= tolerance:
-            continue
-        for y0, y1 in zip(sorted_y, sorted_y[1:]):
-            if y1 - y0 <= tolerance:
-                continue
-            mid_x = (x0 + x1) / 2
-            mid_y = (y0 + y1) / 2
-            if not any(
-                left - tolerance <= mid_x <= right + tolerance
-                and front - tolerance <= mid_y <= back + tolerance
-                for left, front, right, back in support_rectangles
-            ):
-                return False
-    return True
+    return False
 
 
 def _annotate_rows_and_layers(placements):
