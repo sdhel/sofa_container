@@ -178,22 +178,56 @@ class OptimizerTests(unittest.TestCase):
         ]
         self.assertLess(_plan_score(one_container), _plan_score(two_containers))
 
-    def test_plan_score_prefers_no_large_on_small_inversion_when_container_count_equal(self):
-        inverted = [{
+    def test_d3_elevated_count_has_priority_over_d2_and_d1(self):
+        d3_on_floor = [{
             "placements": [
-                {"label": "small-base", "box": (0, 0, 0, 100, 100, 50), "original_dimensions_cm": (100, 100, 50)},
-                {"label": "large-top", "box": (0, 0, 50, 90, 90, 100), "original_dimensions_cm": (90, 90, 100)},
+                {"sku": "D3", "layer_index": 1, "box": (0, 0, 0, 10, 10, 10)},
+                {"sku": "D2", "layer_index": 2, "box": (0, 0, 10, 10, 10, 10)},
+                {"sku": "D1", "layer_index": 3, "box": (0, 0, 20, 10, 10, 10)},
             ],
-            "summary": {"volume_utilization": 0.95},
+            "summary": {"volume_utilization": 0.2},
         }]
-        preferred = [{
+        d3_elevated_but_others_lower = [{
             "placements": [
-                {"label": "large-base", "box": (0, 0, 0, 100, 100, 100), "original_dimensions_cm": (100, 100, 100)},
-                {"label": "small-top", "box": (0, 0, 100, 80, 80, 50), "original_dimensions_cm": (80, 80, 50)},
+                {"sku": "D3", "layer_index": 2, "box": (0, 0, 10, 10, 10, 10)},
+                {"sku": "D2", "layer_index": 1, "box": (10, 0, 0, 10, 10, 10)},
+                {"sku": "D1", "layer_index": 1, "box": (20, 0, 0, 10, 10, 10)},
             ],
-            "summary": {"volume_utilization": 0.5},
+            "summary": {"volume_utilization": 0.99},
         }]
-        self.assertLess(_plan_score(preferred), _plan_score(inverted))
+        self.assertLess(_plan_score(d3_on_floor), _plan_score(d3_elevated_but_others_lower))
+
+    def test_d2_elevated_count_has_priority_over_d1_layer_and_utilization(self):
+        d2_on_floor = [{
+            "placements": [
+                {"sku": "D2", "layer_index": 1, "box": (0, 0, 0, 10, 10, 10)},
+                {"sku": "D1", "layer_index": 3, "box": (0, 0, 10, 10, 10, 10)},
+            ],
+            "summary": {"volume_utilization": 0.2},
+        }]
+        d2_elevated = [{
+            "placements": [
+                {"sku": "D2", "layer_index": 2, "box": (0, 0, 10, 10, 10, 10)},
+                {"sku": "D1", "layer_index": 1, "box": (10, 0, 0, 10, 10, 10)},
+            ],
+            "summary": {"volume_utilization": 0.99},
+        }]
+        self.assertLess(_plan_score(d2_on_floor), _plan_score(d2_elevated))
+
+    def test_d1_layer_cost_has_priority_over_space_utilization(self):
+        d1_lower = [{
+            "placements": [
+                {"sku": "D1", "layer_index": 1, "box": (0, 0, 0, 10, 10, 10)},
+            ],
+            "summary": {"volume_utilization": 0.2},
+        }]
+        d1_higher = [{
+            "placements": [
+                {"sku": "D1", "layer_index": 2, "box": (0, 0, 10, 10, 10, 10)},
+            ],
+            "summary": {"volume_utilization": 0.99},
+        }]
+        self.assertLess(_plan_score(d1_lower), _plan_score(d1_higher))
 
     def test_door_path_rejects_box_behind_existing_box_in_same_yz_lane(self):
         candidate = (0, 0, 0, 50, 50, 50)
