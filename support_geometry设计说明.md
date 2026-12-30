@@ -23,7 +23,8 @@
 ## 4. 对外函数
 - `rectangles_cover_footprint(x, y, dx, dy, rectangles, tolerance)`：判断矩形并集是否完整覆盖目标底面。
 - `supporting_indices(upper_index, placements, tolerance, overhang_cm=0)`：返回确定性必要支撑件索引集合；按悬挑参数内缩底面后识别支撑核心；地面产品返回空集合；核心无完整平台时返回空集合。
-- `annotate_support_layers(placements, tolerance)`：复制并标注 layer_index；支撑缺失或循环时抛出 ValueError，不修改输入对象。
+- `annotate_support_layers(placements, tolerance, overhang_cm=0)`：复制并标注 layer_index；支撑缺失或循环时抛出 ValueError，不修改输入对象。
+- `overhang_cm` 单位为 cm，必须非负；缺省 0 表示旧版全底面支撑规则。
 
 ## 5. 数值与边界
 几何比较默认容差为 1e-9 cm。支撑面必须与上层底面处于同一 Z 高度。支撑层级只由依赖关系决定；Z 坐标只用于检测顶面与底面是否接触。
