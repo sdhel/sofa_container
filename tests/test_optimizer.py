@@ -162,7 +162,7 @@ class OptimizerTests(unittest.TestCase):
     def test_support_surfaces_at_different_heights_cannot_be_combined(self):
         placed = [
             {"box": (0, 0, 0, 50, 50, 50)},
-            {"box": (50, 0, 10, 50, 50, 40)},
+            {"box": (50, 0, 10, 50, 50, 30)},
         ]
         self.assertFalse(_is_fully_supported((0, 0, 50, 100, 50, 40), placed))
 
