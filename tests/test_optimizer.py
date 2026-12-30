@@ -111,6 +111,37 @@ class OptimizerTests(unittest.TestCase):
         ]
         self.assertLess(_plan_score(balanced), _plan_score(unbalanced))
 
+    def test_plan_score_prefers_fewer_containers_even_with_size_inversion(self):
+        one_container = [{
+            "placements": [
+                {"label": "small-base", "box": (0, 0, 0, 100, 100, 50), "original_dimensions_cm": (100, 100, 50)},
+                {"label": "large-top", "box": (0, 0, 50, 90, 90, 100), "original_dimensions_cm": (90, 90, 100)},
+            ],
+            "summary": {"volume_utilization": 0.8},
+        }]
+        two_containers = [
+            {"placements": [], "summary": {"volume_utilization": 0.4}},
+            {"placements": [], "summary": {"volume_utilization": 0.4}},
+        ]
+        self.assertLess(_plan_score(one_container), _plan_score(two_containers))
+
+    def test_plan_score_prefers_no_large_on_small_inversion_when_container_count_equal(self):
+        inverted = [{
+            "placements": [
+                {"label": "small-base", "box": (0, 0, 0, 100, 100, 50), "original_dimensions_cm": (100, 100, 50)},
+                {"label": "large-top", "box": (0, 0, 50, 90, 90, 100), "original_dimensions_cm": (90, 90, 100)},
+            ],
+            "summary": {"volume_utilization": 0.95},
+        }]
+        preferred = [{
+            "placements": [
+                {"label": "large-base", "box": (0, 0, 0, 100, 100, 100), "original_dimensions_cm": (100, 100, 100)},
+                {"label": "small-top", "box": (0, 0, 100, 80, 80, 50), "original_dimensions_cm": (80, 80, 50)},
+            ],
+            "summary": {"volume_utilization": 0.5},
+        }]
+        self.assertLess(_plan_score(preferred), _plan_score(inverted))
+
     def test_door_path_rejects_box_behind_existing_box_in_same_yz_lane(self):
         candidate = (0, 0, 0, 50, 50, 50)
         placed = [{"box": (50, 0, 0, 50, 50, 50)}]
