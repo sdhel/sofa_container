@@ -34,7 +34,7 @@ Streamlit 页面入口层，负责用户交互和模块协调。页面层不实�
 1. 调用 `optimizer.find_multi_container_plan(items, container, allow_rotate, search_iterations, progress_callback)`；回调更新 Streamlit 进度条、当前尝试次数和当前最佳柜数。
 2. 若返回 `None`，展示未能安排全部产品的提示，并清除之前的结果。
 3. optimizer 只返回空间摆放结果及汇总；随后调用 `loading_order.generate_loading_order(placements)`，生成单独的 `loading_order` 列表。保存结果时同时保存 placements 与 loading_order。每个 placement 除产品标识和 box 外，还包含 optimizer 根据坐标生成的 `layer_index`、`row_index`。
-4. 从会话状态读取结果，将每柜 placements 和 container 逐柜传给 `presentation.render_loading_results`。
+4. 从会话状态读取结果，将每柜 placements、loading_order 和 container 逐柜传给 `presentation.render_loading_results`。
 
 ## 7. 页面输出
 
