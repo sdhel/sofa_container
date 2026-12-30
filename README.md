@@ -21,6 +21,9 @@ streamlit run app.py
 
 ## 项目结构
 
+详细的项目总体设计、模块设计和强制开发规范统一保存在 `Doc/` 目录。后续所有代码改动必须遵循“先更新设计说明，再修改程序”的流程。
+
+
 ```text
 sofa_container/
 ├── app.py                 # 网页入口：输入、交互、模块调用
@@ -28,6 +31,7 @@ sofa_container/
 ├── presentation.py        # 展示模块：3D 图、位置表格、CSV 导出
 ├── sofa_dimensions.json   # 产品数据：D1 / D2 / D3 包装尺寸
 ├── requirements.txt
+├── Doc/                    # 总体设计、模块设计和开发规范
 └── README.md
 ```
 
