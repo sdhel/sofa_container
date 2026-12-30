@@ -20,7 +20,7 @@
 - 货柜门口位于 X=长度终点时，新包装件的 +X 直线出口不得被此前已放置包装件阻挡。
 - 对一个已放置件，若候选件放在它的门口方向并重叠其 Y-Z 投影，必须拒绝该候选件；若候选件位于门口侧且不占用既有件的出口投影，则可通过通道检查。
 - optimizer 只验证摆放边界、碰撞和几何支撑；不对 placements 顺序作安装顺序保证。
-- progress_callback 对每次候选搜索提供 current、total、phase 和 best_container_count；回调次数与实际候选尝试次数一致。
+- progress_callback 对每次候选搜索在开始前和完成后分别提供 current、total、phase、status 和 best_container_count；最后发送 complete 事件。
 
 ## 3. 新增支撑平台与动态排层测试
 
