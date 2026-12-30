@@ -178,14 +178,73 @@ def find_loading_plan(items, container, allow_rotate=True):
     return None
 
 
+def _placement_volume(placement):
+    """优先使用原始包装尺寸计算体积；缺失时回退到摆放尺寸。"""
+    dimensions = placement.get("original_dimensions_cm")
+    if dimensions is None:
+        box = placement["box"]
+        dimensions = box[3:6]
+    return calculate_volume(dimensions)
+
+
+def _stacking_inversion_metrics(plan, tolerance=1e-9):
+    """统计大体积产品压在小体积产品上的程度和件数。"""
+    total_severity = 0.0
+    inversion_count = 0
+
+    for container_entry in plan:
+        placements = container_entry.get("placements", [])
+        for upper in placements:
+            ux, uy, uz, udx, udy, udz = upper["box"]
+            if uz <= tolerance:
+                continue
+
+            supporters = []
+            for lower in placements:
+                if lower is upper:
+                    continue
+                lx, ly, lz, ldx, ldy, ldz = lower["box"]
+                if abs((lz + ldz) - uz) > tolerance:
+                    continue
+                if (
+                    lx - tolerance <= ux
+                    and ly - tolerance <= uy
+                    and lx + ldx + tolerance >= ux + udx
+                    and ly + ldy + tolerance >= uy + udy
+                ):
+                    supporters.append(lower)
+
+            if not supporters:
+                continue
+
+            # 单件完整支撑约束下通常只有一个支撑件；如有多个几何候选，
+            # 选体积最小者作为保守的倒置评价基准。
+            supporter = min(supporters, key=_placement_volume)
+            upper_volume = _placement_volume(upper)
+            lower_volume = _placement_volume(supporter)
+            if upper_volume > lower_volume:
+                inversion_count += 1
+                total_severity += upper_volume / lower_volume - 1.0
+
+    return total_severity, inversion_count
+
+
 def _plan_score(plan):
-    """分数越小越好：先减少柜数，再提高最低利用率，最后均衡各柜利用率。"""
+    """字典序评分：柜数优先，其次减少大件压小件，再比较利用率。"""
     if not plan:
-        return (0, 0.0, 0.0)
+        return (0, 0.0, 0, 0.0, 0.0)
+
+    inversion_severity, inversion_count = _stacking_inversion_metrics(plan)
     utilizations = [entry["summary"]["volume_utilization"] for entry in plan]
     average = sum(utilizations) / len(utilizations)
     variance = sum((value - average) ** 2 for value in utilizations) / len(utilizations)
-    return (len(plan), -min(utilizations), variance)
+    return (
+        len(plan),
+        inversion_severity,
+        inversion_count,
+        -min(utilizations),
+        variance,
+    )
 
 
 def _build_multi_container_candidate(ordered_items, container, allow_rotate):
