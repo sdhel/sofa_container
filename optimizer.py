@@ -228,39 +228,53 @@ def _stacking_inversion_metrics(plan, tolerance=1e-9):
     return total_severity, inversion_count
 
 
-def _weighted_layer_cost(plan):
-    """计算相对优先级加权层级；越低代表高优先级产品越靠下。"""
-    weighted_layers = 0.0
-    total_priority = 0.0
-    for container_entry in plan:
-        for placement in container_entry.get("placements", []):
-            priority = _weight_priority(placement)
-            box = placement["box"]
-            layer = placement.get("layer_index", 1 if box[2] <= 1e-9 else 2)
-            weighted_layers += priority * layer
-            total_priority += priority
-    return weighted_layers / total_priority if total_priority else 0.0
+def _placement_layer(placement):
+    """读取实际支撑层级；兼容旧测试/旧数据的最小回退。"""
+    if "layer_index" in placement:
+        return int(placement["layer_index"])
+    return 1 if placement.get("box", (0, 0, 0))[2] <= 1e-9 else 2
+
+
+def _count_elevated_items(plan, sku):
+    """统计指定型号中处于第二层及以上的产品件数。"""
+    return sum(
+        1
+        for container_entry in plan
+        for placement in container_entry.get("placements", [])
+        if placement.get("sku") == sku and _placement_layer(placement) >= 2
+    )
+
+
+def _d1_layer_cost(plan):
+    """汇总 D1 的实际支撑层级；数值越低表示 D1 整体越靠下。"""
+    return sum(
+        _placement_layer(placement)
+        for container_entry in plan
+        for placement in container_entry.get("placements", [])
+        if placement.get("sku") == "D1"
+    )
 
 
 def _plan_score(plan):
-    """字典序评分：柜数优先，再降低高优先级产品层级，然后比较堆叠与利用率。"""
+    """严格按柜数、D3上层件数、D2上层件数、D1层级、空间利用率评分。"""
     if not plan:
-        return (0, 0.0, 0.0, 0, 0.0, 0.0)
+        return (0, 0, 0, 0, 0.0, 0.0)
 
-    weighted_layer_cost = _weighted_layer_cost(plan)
-    inversion_severity, inversion_count = _stacking_inversion_metrics(plan)
-    utilizations = [entry["summary"]["volume_utilization"] for entry in plan]
+    utilizations = [
+        entry["summary"]["volume_utilization"]
+        for entry in plan
+    ]
     average = sum(utilizations) / len(utilizations)
     variance = sum((value - average) ** 2 for value in utilizations) / len(utilizations)
+
     return (
         len(plan),
-        weighted_layer_cost,
-        inversion_severity,
-        inversion_count,
+        _count_elevated_items(plan, "D3"),
+        _count_elevated_items(plan, "D2"),
+        _d1_layer_cost(plan),
         -min(utilizations),
         variance,
     )
-
 
 def _build_multi_container_candidate(ordered_items, container, allow_rotate):
     """增量分柜：每件只尝试放入当前柜一次，不因新增产品而重算已放产品坐标。"""
