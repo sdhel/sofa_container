@@ -27,6 +27,32 @@ def build_placement_dataframe(placements, loading_order=None):
     return pd.DataFrame(rows)
 
 
+
+def build_loading_order_dataframe(loading_order):
+    """严格按传入的 loading_order 顺序生成独立安装顺序表。"""
+    columns = [
+        "安装顺序", "产品", "排号", "层号",
+        "X位置(cm)", "Y位置(cm)", "Z位置(cm)",
+        "摆放长度(cm)", "摆放宽度(cm)", "摆放高度(cm)",
+    ]
+    rows = []
+    for order_number, item in enumerate(loading_order, start=1):
+        x, y, z, dx, dy, dz = item["box"]
+        rows.append({
+            "安装顺序": order_number,
+            "产品": item["label"],
+            "排号": item.get("row_index", ""),
+            "层号": item.get("layer_index", ""),
+            "X位置(cm)": round(x, 1),
+            "Y位置(cm)": round(y, 1),
+            "Z位置(cm)": round(z, 1),
+            "摆放长度(cm)": round(dx, 1),
+            "摆放宽度(cm)": round(dy, 1),
+            "摆放高度(cm)": round(dz, 1),
+        })
+    return pd.DataFrame(rows, columns=columns)
+
+
 def build_3d_figure(placements, container, title="三维装柜示意图"):
     """按传入的 placements 绘图；允许空列表以显示尚未装货的空柜。"""
     fig = go.Figure()
@@ -130,6 +156,14 @@ def render_loading_results(placements, loading_order, container, container_index
         f"sofa_loading_plan{suffix}.csv",
         "text/csv",
         key=f"download_loading_plan{suffix}",
+    )
+    loading_order_dataframe = build_loading_order_dataframe(loading_order)
+    st.download_button(
+        "下载本柜 CSV 安装顺序",
+        loading_order_dataframe.to_csv(index=False).encode("utf-8-sig"),
+        f"sofa_loading_order{suffix}.csv",
+        "text/csv",
+        key=f"download_loading_order{suffix}",
     )
     st.subheader(f"货柜 {container_index} · 三维装柜图" if container_index is not None else "三维装柜图")
     st.plotly_chart(
