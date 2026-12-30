@@ -160,6 +160,7 @@ def render_loading_results(placements, loading_order, container, container_index
     dataframe = build_placement_dataframe(placements, loading_order)
     title = f"货柜 {container_index} · 装柜位置明细" if container_index is not None else "装柜位置明细"
     st.subheader(title)
+    st.caption("层 Z 表示实际支撑层级：地板上的沙发为第 1 层，上层沙发按必要支撑件中的最高层级加 1；不是按 Z 坐标高度分档。")
     st.dataframe(dataframe, use_container_width=True, hide_index=True)
     container_suffix = f"_{container_index}" if container_index is not None else ""
     st.download_button(
@@ -177,6 +178,7 @@ def render_loading_results(placements, loading_order, container, container_index
     )
 
     st.subheader(f"货柜 {container_index} · 安装顺序表" if container_index is not None else "安装顺序表")
+    st.caption("层 Z 按实际支撑关系计算；多件共同支撑时，取必要支撑件中最高层级再加 1。")
     loading_order_dataframe = build_loading_order_dataframe(loading_order)
     st.dataframe(loading_order_dataframe, use_container_width=True, hide_index=True)
     st.download_button(
