@@ -37,6 +37,30 @@ class SupportGeometryTests(unittest.TestCase):
         result = annotate_support_layers(placements)
         self.assertEqual([item["layer_index"] for item in result], [1, 1, 2, 3])
 
+    def test_ten_cm_overhang_is_allowed_on_all_four_edges(self):
+        placements = [
+            {"label": "support", "box": (10, 10, 0, 80, 80, 50)},
+            {"label": "upper", "box": (0, 0, 50, 100, 100, 20)},
+        ]
+        result = annotate_support_layers(placements, overhang_cm=10)
+        self.assertEqual([item["layer_index"] for item in result], [1, 2])
+
+    def test_overhang_beyond_any_edge_limit_is_rejected(self):
+        placements = [
+            {"label": "support", "box": (11, 10, 0, 79, 80, 50)},
+            {"label": "upper", "box": (0, 0, 50, 100, 100, 20)},
+        ]
+        with self.assertRaises(ValueError):
+            annotate_support_layers(placements, overhang_cm=10)
+
+    def test_overhang_must_leave_a_positive_support_core(self):
+        placements = [
+            {"label": "support", "box": (0, 0, 0, 100, 100, 50)},
+            {"label": "upper", "box": (0, 0, 50, 100, 100, 20)},
+        ]
+        with self.assertRaises(ValueError):
+            annotate_support_layers(placements, overhang_cm=50)
+
     def test_gap_in_combined_support_is_rejected(self):
         self.assertFalse(rectangles_cover_footprint(
             0, 0, 100, 50, [(0, 0, 49, 50), (50, 0, 50, 50)]
