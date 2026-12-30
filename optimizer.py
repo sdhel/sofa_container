@@ -84,9 +84,24 @@ def _find_position_for_item(item, placed, points, container, allow_rotate=True, 
         raise ValueError(f"{item.get('sku', '产品')} 尺寸必须是三个大于 0 的数字")
 
     best = None
-    for x, y, z in sorted(set(points), key=lambda p: (p[2], p[1], p[0])):
+    candidate_points = set(points)
+    overhang = float(overhang_cm)
+    if overhang > 0:
+        offsets = (-overhang, 0.0, overhang)
+        for px, py, pz in points:
+            for offset_x in offsets:
+                for offset_y in offsets:
+                    if offset_x == 0 and offset_y == 0:
+                        continue
+                    shifted = (px + offset_x, py + offset_y, pz)
+                    if shifted[0] >= 0 and shifted[1] >= 0:
+                        candidate_points.add(shifted)
+
+    for x, y, z in sorted(candidate_points, key=lambda p: (p[2], p[1], p[0])):
         for dx, dy, dz in get_orientations(dims, allow_rotate):
             candidate = (x, y, z, dx, dy, dz)
+            if x < 0 or y < 0 or z < 0:
+                continue
             if x + dx > length or y + dy > width or z + dz > height:
                 continue
             if any(intersects(candidate, p["box"]) for p in placed):
