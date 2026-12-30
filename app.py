@@ -34,6 +34,8 @@ def load_sofa_config():
         dimensions = sofas[code].get("dimensions_cm", [])
         if len(dimensions) != 3 or any(float(value) <= 0 for value in dimensions):
             raise ValueError(f"{code} 尺寸必须是三个大于 0 的数字")
+        if float(sofas[code].get("weight_priority", {"D1": 1, "D2": 2, "D3": 3}[code])) <= 0:
+            raise ValueError(f"{code} weight_priority 必须大于 0")
     return data
 
 
@@ -45,6 +47,7 @@ except Exception as error:
 
 if config.get("data_status") == "SIMULATED":
     st.warning("当前 D1、D2、D3 尺寸均为模拟数据，仅用于测试程序。正式使用前请替换成实际包装尺寸。")
+st.caption("摆放偏好：D3 优先放低层，其次 D2、D1。该优先级是相对排序，不代表实际重量或承重数据。")
 
 with st.sidebar:
     st.header("货柜设置")
@@ -111,6 +114,7 @@ if st.button("计算所需货柜及摆放方案", type="primary", disabled=(per_
                     "sku": code,
                     "label": f"第{set_number}套 {code} {sofa['name']} #{item_number}",
                     "dimensions_cm": sofa["dimensions_cm"],
+                    "weight_priority": sofa.get("weight_priority", {"D1": 1, "D2": 2, "D3": 3}[code]),
                 })
 
     container_volume = container[0] * container[1] * container[2]
@@ -202,7 +206,7 @@ if saved_result:
     result_columns[1].metric("实际搜索次数", saved_result.get("search_attempts", saved_search_iterations))
     result_columns[2].metric("最低单柜利用率", f"{lowest_utilization:.1%}")
     result_columns[3].metric("平均单柜利用率", f"{average_utilization:.1%}")
-    st.caption("当前展示的是多轮搜索找到的较优方案：优先减少货柜数量，其次提高最低单柜利用率，并尽量让各柜装载更均衡；不保证数学意义上的全局最优。")
+    st.caption("当前展示的是多轮搜索找到的较优方案：优先减少货柜数量；柜数相同时，优先降低 D3、D2 等高优先级产品的物理层级，再比较堆叠倒置和货柜利用率。不保证数学意义上的全局最优。")
     st.info("装载规则：摆放程序先确定所有沙发坐标；安装顺序程序再按排安排，先完成第一排，同一排按 X 位置从里向外，同一位置按底层到上层。层数和排数由实际摆放结果决定。")
 
     for plan in container_plans:
