@@ -13,12 +13,14 @@
 排号和列号分别跨其他两个方向统一识别，不限定排数或列数；层级由支撑关系递归计算。无法找到完整摆放时返回 `None`。
 
 ## 3. 函数职责
+- `_weight_priority(item)`：读取 item 或型号默认的相对摆放优先级，拒绝非正值；默认 D3=3、D2=2、D1=1。
 - `get_orientations(dimensions, allow_rotate)`：生成允许的轴向尺寸排列。
 - `intersects(a,b)`：判断两个长方体是否发生体积重叠；边界相接不视为重叠。
 - `_is_fully_supported(candidate, placed)`：调用 support_geometry.py 检查候选件底面是否被同一高度的一件或多件已放置产品顶部完整覆盖。
 - `_annotate_rows_and_layers(placements)`：按 X/Y 坐标生成排号和列号；调用 support_geometry.py 按完整支撑依赖计算实际物理层级。
 - `pack_items(items, container, allow_rotate)`：按候选摆放顺序寻找坐标。候选位置必须满足货柜边界、无碰撞和完整支撑。
-- `_candidate_orders(items)`：按体积、最大边、高度、最短边、长度、宽度等规则生成去重排序。
+- `_candidate_orders(items)`：首个策略按相对摆放优先级从高到低、同级体积从大到小排序；并保留体积、最大边、高度、最短边、长度、宽度等原有去重排序。
+- `_weighted_layer_cost(plan)`：计算相对优先级加权物理层级，供多柜方案评分使用。
 - `find_loading_plan(items, container, allow_rotate)`：依次尝试候选排序，返回第一份完整单柜可行摆放方案。
 - `find_multi_container_plan(...)`：尝试确定性候选排序及随机排序搜索，并报告进度。
 - `calculate_volume(dimensions)`：计算长方体体积。
