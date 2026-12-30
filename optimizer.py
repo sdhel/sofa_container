@@ -271,6 +271,16 @@ def find_multi_container_plan(
         nonlocal best_plan, best_score, current_attempt
         current_attempt += 1
         signature = tuple(item["label"] for item in ordered_items)
+
+        if progress_callback:
+            progress_callback({
+                "current": current_attempt,
+                "total": total_attempts,
+                "phase": phase,
+                "status": "running",
+                "best_container_count": len(best_plan) if best_plan is not None else None,
+            })
+
         if signature not in seen_orders:
             seen_orders.add(signature)
             candidate = _build_multi_container_candidate(
@@ -287,6 +297,7 @@ def find_multi_container_plan(
                 "current": current_attempt,
                 "total": total_attempts,
                 "phase": phase,
+                "status": "completed",
                 "best_container_count": len(best_plan) if best_plan is not None else None,
             })
 
@@ -303,6 +314,7 @@ def find_multi_container_plan(
         progress_callback({
             "current": total_attempts, "total": total_attempts,
             "phase": "complete",
+            "status": "complete",
             "best_container_count": len(best_plan) if best_plan is not None else None,
         })
     return best_plan
