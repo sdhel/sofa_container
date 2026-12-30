@@ -24,7 +24,7 @@
 - `pack_items(items, container, allow_rotate)`：按确定的候选摆放顺序寻找坐标。候选位置必须满足货柜边界、无碰撞和完整几何支撑。不得为生成安装顺序而重复计算或修改摆放坐标。
 - `_candidate_orders(items)`：按体积、最大边、高度、最短边、长度、宽度等规则生成去重排序。
 - `find_loading_plan(items, container, allow_rotate)`：依次尝试候选排序，返回第一份完整单柜可行摆放方案。
-- `find_multi_container_plan(..., search_iterations, random_seed, progress_callback)`：尝试确定性候选排序及随机排序搜索；每次尝试只生成一份候选空间摆放结果。通过 progress_callback 报告阶段、当前尝试次数、总尝试次数及当前最佳货柜数。
+- `find_multi_container_plan(..., search_iterations, random_seed, progress_callback)`：尝试确定性候选排序及随机排序搜索；每次尝试只生成一份候选空间摆放结果。通过 progress_callback 在每轮开始前和完成后分别报告 status=running/completed，并提供阶段、当前尝试次数、总尝试次数及当前最佳货柜数。
 - `calculate_volume(dimensions)`：计算长方体体积。
 - `summarize_plan(placements, container)`：返回件数、货柜体积、已用包装体积和体积利用率。
 
@@ -38,7 +38,7 @@
 
 ## 5. 多轮搜索和进度回调
 
-搜索包括确定性候选排序和 search_iterations 轮伪随机打乱。progress_callback 为可选函数；若提供，每次开始一次候选尝试时调用，传入字典字段：`current`、`total`、`phase`、`best_container_count`。current 从 1 开始；phase 为 deterministic 或 random；尚无方案时 best_container_count 为 None。
+搜索包括确定性候选排序和 search_iterations 轮伪随机打乱。progress_callback 为可选函数；若提供，每次候选尝试开始前和完成后各调用一次，传入 `current`、`total`、`phase`、`best_container_count`、`status`。status 为 running 或 completed；最后额外发送 phase/status=complete 的完成事件。current 从 1 开始；phase 为 deterministic 或 random；尚无方案时 best_container_count 为 None。
 
 随机搜索是多起点启发式，不是穷举，也不保证全局最优。候选排序去重后，实际尝试次数可能少于预计总次数；进度显示以实际执行次数为准，并在结束时补齐完成状态。
 
