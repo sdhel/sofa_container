@@ -56,6 +56,15 @@ class LoadingOrderTests(unittest.TestCase):
             ["base-left", "base-right", "upper"],
         )
 
+    def test_loading_order_uses_ten_cm_overhang_support_core(self):
+        placements = [
+            item("#15", 210, 100, 85, size=(100, 90, 85)),
+            item("#7", 180, 90, 0, size=(160, 90, 85)),
+        ]
+        ordered = generate_loading_order(placements, overhang_cm=10)
+        self.assertEqual([entry["label"] for entry in ordered], ["#7", "#15"])
+        self.assertEqual([entry["layer_index"] for entry in ordered], [1, 2])
+
     def test_platform_with_gap_cannot_support_upper_sofa(self):
         placements = [
             item("upper", 0, 0, 50, 1, 1, 2, (100, 50, 50)),
