@@ -1,6 +1,7 @@
 import unittest
 
 from optimizer import (
+    _annotate_rows_and_layers,
     _is_fully_supported,
     _plan_score,
     find_loading_plan,
@@ -217,14 +218,29 @@ class OptimizerTests(unittest.TestCase):
         self.assertEqual(placements[1]["box"][2], 50)
         self.assertEqual(placements[1]["layer_index"], 2)
 
-    def test_row_count_is_dynamic_and_can_exceed_two(self):
+    def test_row_count_is_dynamic_along_x_and_can_exceed_two(self):
         items = [
             {"sku": "D1", "label": f"row-{i}", "dimensions_cm": [50, 50, 50]}
             for i in range(1, 4)
         ]
-        placements = pack_items(items, (50, 150, 50), False)
+        placements = pack_items(items, (150, 50, 50), False)
         self.assertIsNotNone(placements)
         self.assertEqual({item["row_index"] for item in placements}, {1, 2, 3})
+        self.assertEqual({item["column_index"] for item in placements}, {1})
+        self.assertEqual({item["layer_index"] for item in placements}, {1})
+
+    def test_row_column_and_layer_indices_follow_x_y_z_axes(self):
+        placements = [
+            {"box": (100, 50, 50, 10, 10, 10)},
+            {"box": (0, 100, 0, 10, 10, 10)},
+            {"box": (0, 0, 50, 10, 10, 10)},
+            {"box": (50, 0, 0, 10, 10, 10)},
+        ]
+        _annotate_rows_and_layers(placements)
+        self.assertEqual(
+            [(p["row_index"], p["column_index"], p["layer_index"]) for p in placements],
+            [(3, 2, 2), (1, 3, 1), (1, 1, 2), (2, 1, 1)],
+        )
 
     def test_search_progress_callback_reports_attempt_numbers(self):
         items = [
