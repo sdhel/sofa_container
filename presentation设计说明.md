@@ -6,7 +6,7 @@
 
 ## 2. 输入契约
 
-- placements：计算模块成功返回的放置列表，每项含 sku、label、box。
+- placements：单个货柜计算成功返回的放置列表，每项含 sku、label、box。
 - container：货柜内部长宽高，单位 cm。
 
 box 格式为 `(x,y,z,dx,dy,dz)`，其中位置和尺寸均以 cm 表示。
@@ -15,11 +15,11 @@ box 格式为 `(x,y,z,dx,dy,dz)`，其中位置和尺寸均以 cm 表示。
 
 - `build_placement_dataframe(placements)`：生成中文位置明细 DataFrame，包含产品标识、X/Y/Z 位置和摆放长宽高。
 - `build_3d_figure(placements, container)`：为每个包装长方体创建 Plotly Mesh3d，并设置货柜坐标轴范围、比例和图例。
-- `render_loading_results(placements, container)`：在 Streamlit 中显示位置表、CSV 下载按钮和三维图。
+- `render_loading_results(placements, container, container_index=None)`：显示指定货柜编号、位置表、CSV 下载和三维图；未传柜号时兼容单柜标题。
 
 ## 4. 展示规则
 
-D1、D2、D3 使用固定颜色区分；未知型号使用默认灰色。三维坐标轴范围按货柜内部尺寸设置。CSV 使用 UTF-8 BOM，便于常见电子表格软件识别中文。
+D1、D2、D3 使用固定颜色区分；未知型号使用默认灰色。三维坐标轴范围按货柜内部尺寸设置。CSV 使用 UTF-8 BOM，便于常见电子表格软件识别中文。多柜页面由 app 逐柜调用本函数，每柜独立表格、CSV 和 3D 图。
 
 ## 5. 当前边界
 
