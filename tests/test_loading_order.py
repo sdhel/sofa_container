@@ -3,72 +3,94 @@ import unittest
 from loading_order import generate_loading_order
 
 
-def item(label, row, x, z, y=0):
-    return {
+def item(label, x, y, z, row=None, column=None, layer=None):
+    result = {
         "sku": "D1",
         "label": label,
-        "row_index": row,
-        "layer_index": int(z // 50) + 1,
         "box": (x, y, z, 50, 50, 50),
     }
+    if row is not None:
+        result["row_index"] = row
+    if column is not None:
+        result["column_index"] = column
+    if layer is not None:
+        result["layer_index"] = layer
+    return result
 
 
 class LoadingOrderTests(unittest.TestCase):
-    def test_row_one_is_completed_before_row_two(self):
+    def test_support_platform_is_installed_before_upper_sofa(self):
         placements = [
-            item("row2-bottom", 2, 0, 0, 50),
-            item("row1-bottom", 1, 0, 0, 0),
-            item("row2-upper", 2, 0, 50, 50),
-            item("row1-upper", 1, 0, 50, 0),
+            item("upper-y1", 0, 0, 50, 1, 1, 2),
+            item("bottom-y2", 0, 50, 0, 1, 2, 1),
+            item("bottom-y1", 0, 0, 0, 1, 1, 1),
         ]
         ordered = generate_loading_order(placements)
         self.assertEqual(
             [entry["label"] for entry in ordered],
-            ["row1-bottom", "row1-upper", "row2-bottom", "row2-upper"],
+            ["bottom-y1", "bottom-y2", "upper-y1"],
         )
 
-    def test_same_row_positions_are_sorted_from_inside_to_door(self):
+    def test_same_row_lower_layer_then_columns_in_y_order(self):
         placements = [
-            item("x100", 1, 100, 0),
-            item("x0", 1, 0, 0),
-            item("x50", 1, 50, 0),
+            item("upper-y1", 0, 0, 50, 1, 1, 2),
+            item("bottom-y2", 0, 50, 0, 1, 2, 1),
+            item("bottom-y1", 0, 0, 0, 1, 1, 1),
+            item("bottom-y3", 0, 100, 0, 1, 3, 1),
+        ]
+        ordered = generate_loading_order(placements)
+        self.assertEqual(
+            [entry["label"] for entry in ordered],
+            ["bottom-y1", "bottom-y2", "bottom-y3", "upper-y1"],
+        )
+
+    def test_support_chain_is_installed_from_ground_up(self):
+        placements = [
+            item("top", 0, 0, 100, 1, 1, 3),
+            item("middle", 0, 0, 50, 1, 1, 2),
+            item("ground", 0, 0, 0, 1, 1, 1),
+        ]
+        ordered = generate_loading_order(placements)
+        self.assertEqual([entry["label"] for entry in ordered], ["ground", "middle", "top"])
+
+    def test_rows_are_ordered_by_x_and_can_exceed_two(self):
+        placements = [
+            item("x100", 100, 0, 0),
+            item("x0", 0, 0, 0),
+            item("x50", 50, 0, 0),
         ]
         ordered = generate_loading_order(placements)
         self.assertEqual([entry["label"] for entry in ordered], ["x0", "x50", "x100"])
 
-    def test_same_row_and_x_are_sorted_bottom_to_top(self):
+    def test_upper_without_support_is_rejected(self):
+        placements = [item("floating", 0, 0, 50)]
+        with self.assertRaises(ValueError):
+            generate_loading_order(placements)
+
+    def test_missing_indices_are_derived_from_x_y_z(self):
         placements = [
-            item("top", 1, 0, 100),
-            item("bottom", 1, 0, 0),
-            item("middle", 1, 0, 50),
+            item("x1-y2-z1", 0, 50, 0),
+            item("x2-y1-z1", 50, 0, 0),
+            item("x1-y1-z1", 0, 0, 0),
         ]
         ordered = generate_loading_order(placements)
-        self.assertEqual([entry["label"] for entry in ordered], ["bottom", "middle", "top"])
-
-    def test_supports_more_than_two_rows(self):
-        placements = [item(f"row-{row}", row, 0, 0, row * 50) for row in (3, 1, 4, 2)]
-        ordered = generate_loading_order(placements)
-        self.assertEqual([entry["row_index"] for entry in ordered], [1, 2, 3, 4])
+        self.assertEqual(
+            [entry["label"] for entry in ordered],
+            ["x1-y1-z1", "x1-y2-z1", "x2-y1-z1"],
+        )
 
     def test_every_item_is_preserved_once_and_coordinates_are_unchanged(self):
         placements = [
-            item("a", 1, 0, 0),
-            item("b", 1, 0, 50),
-            item("c", 2, 0, 0, 50),
+            item("upper", 0, 0, 50, 1, 1, 2),
+            item("base", 0, 0, 0, 1, 1, 1),
         ]
         original_boxes = {entry["label"]: entry["box"] for entry in placements}
+        original_order = [entry["label"] for entry in placements]
         ordered = generate_loading_order(placements)
-        self.assertCountEqual([entry["label"] for entry in ordered], ["a", "b", "c"])
+        self.assertCountEqual([entry["label"] for entry in ordered], original_order)
         self.assertEqual({entry["label"]: entry["box"] for entry in ordered}, original_boxes)
-        self.assertEqual([entry["label"] for entry in placements], ["a", "b", "c"])
-
-    def test_can_derive_row_from_y_when_row_index_missing(self):
-        placements = [
-            {"label": "row2", "box": (0, 50, 0, 50, 50, 50)},
-            {"label": "row1", "box": (0, 0, 0, 50, 50, 50)},
-        ]
-        ordered = generate_loading_order(placements)
-        self.assertEqual([entry["label"] for entry in ordered], ["row1", "row2"])
+        self.assertEqual([entry["label"] for entry in placements], original_order)
+        self.assertIsNot(ordered[0], placements[1])
 
 
 if __name__ == "__main__":
