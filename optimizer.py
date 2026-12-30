@@ -18,6 +18,24 @@ def intersects(a, b):
     )
 
 
+def has_clear_door_path(candidate, placed, container_length):
+    """检查候选件沿 +X 直线移到 X=container_length 门口是否畅通。
+
+    只要已有包装件在候选件出口路径的 X 区间内，且 Y-Z 投影有正面积重叠，
+    就视为阻挡。边界相接不视为阻挡。
+    """
+    x, y, z, dx, dy, dz = candidate
+    path_start = x + dx
+    for item in placed:
+        ox, oy, oz, odx, ody, odz = item["box"]
+        overlaps_y = y < oy + ody and oy < y + dy
+        overlaps_z = z < oz + odz and oz < z + dz
+        overlaps_path_x = ox < container_length and ox + odx > path_start
+        if overlaps_y and overlaps_z and overlaps_path_x:
+            return False
+    return True
+
+
 def pack_items(items, container, allow_rotate=True):
     """计算给定顺序的摆放；成功返回 placements，失败返回 None。
 
@@ -43,6 +61,9 @@ def pack_items(items, container, allow_rotate=True):
                 if x + dx > length or y + dy > width or z + dz > height:
                     continue
                 if any(intersects(candidate, p["box"]) for p in placed):
+                    continue
+                # 货柜门在 X=length 端；新件必须保留沿 +X 方向的直线出口。
+                if not has_clear_door_path(candidate, placed, length):
                     continue
                 score = (z, y, x, -(dx * dy), dz)
                 if best is None or score < best[0]:
