@@ -1,1 +1,2 @@
 .venv/\n__pycache__/\n*.py[cod]\n.streamlit/\n.DS_Store\n
+.venv/
