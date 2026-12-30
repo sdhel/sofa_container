@@ -194,10 +194,11 @@ class OptimizerTests(unittest.TestCase):
         self.assertTrue(events)
         self.assertEqual(events[-1]["phase"], "complete")
         self.assertEqual(events[-1]["current"], events[-1]["total"])
-        self.assertEqual(
-            [event["current"] for event in events if event["phase"] != "complete"],
-            list(range(1, events[-1]["total"] + 1)),
-        )
+        self.assertEqual(events[-1]["status"], "complete")
+        completed = [event for event in events if event.get("status") == "completed"]
+        running = [event for event in events if event.get("status") == "running"]
+        self.assertEqual([event["current"] for event in completed], list(range(1, events[-1]["total"] + 1)))
+        self.assertEqual([event["current"] for event in running], list(range(1, events[-1]["total"] + 1)))
         self.assertIn("best_container_count", events[0])
 
     def test_search_iterations_must_be_positive_integer(self):
