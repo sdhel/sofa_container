@@ -18,16 +18,73 @@ def _placement_volume(item):
     return float(box[3]) * float(box[4]) * float(box[5])
 
 
-def _supports(upper, lower, tolerance=1e-9):
+def _supporting_indices(upper, items, tolerance=1e-9):
+    """找出一组确定性的必要支撑件，其顶面并集完整覆盖 upper 底面。"""
     ux, uy, uz, udx, udy, _ = upper["box"]
-    lx, ly, lz, ldx, ldy, ldz = lower["box"]
-    return (
-        abs((float(lz) + float(ldz)) - float(uz)) <= tolerance
-        and float(lx) - tolerance <= float(ux)
-        and float(ly) - tolerance <= float(uy)
-        and float(lx) + float(ldx) + tolerance >= float(ux) + float(udx)
-        and float(ly) + float(ldy) + tolerance >= float(uy) + float(udy)
-    )
+    x_end, y_end = float(ux) + float(udx), float(uy) + float(udy)
+    candidates = []
+    x_edges = {float(ux), x_end}
+    y_edges = {float(uy), y_end}
+
+    for index, lower in enumerate(items):
+        lx, ly, lz, ldx, ldy, ldz = lower["box"]
+        if abs((float(lz) + float(ldz)) - float(uz)) > tolerance:
+            continue
+        left = max(float(ux), float(lx))
+        right = min(x_end, float(lx) + float(ldx))
+        bottom = max(float(uy), float(ly))
+        top = min(y_end, float(ly) + float(ldy))
+        if right - left <= tolerance or top - bottom <= tolerance:
+            continue
+        candidates.append((index, left, bottom, right, top, lower))
+        x_edges.update((left, right))
+        y_edges.update((bottom, top))
+
+    if not candidates:
+        return set()
+
+    sorted_x = sorted(x_edges)
+    sorted_y = sorted(y_edges)
+    cells = []
+    for xi in range(len(sorted_x) - 1):
+        for yi in range(len(sorted_y) - 1):
+            cx = (sorted_x[xi] + sorted_x[xi + 1]) / 2
+            cy = (sorted_y[yi] + sorted_y[yi + 1]) / 2
+            covering = {
+                index for index, left, bottom, right, top, _ in candidates
+                if left - tolerance <= cx <= right + tolerance
+                and bottom - tolerance <= cy <= top + tolerance
+            }
+            if not covering:
+                return set()
+            cells.append(covering)
+
+    # 贪心选择覆盖单元最多的支撑件；并列时按体积、坐标、label 稳定决策。
+    uncovered = set(range(len(cells)))
+    selected = set()
+    while uncovered:
+        choices = []
+        for index, *_, lower in candidates:
+            newly_covered = sum(index in cells[cell] for cell in uncovered)
+            if newly_covered:
+                choices.append((
+                    -newly_covered,
+                    _placement_volume(lower),
+                    _coordinate(lower, 0),
+                    _coordinate(lower, 1),
+                    _coordinate(lower, 2),
+                    str(lower.get("label", "")),
+                    index,
+                ))
+        if not choices:
+            return set()
+        chosen = min(choices)[-1]
+        selected.add(chosen)
+        uncovered = {
+            cell for cell in uncovered if chosen not in cells[cell]
+        }
+
+    return selected
 
 
 def _sort_key(item):
@@ -58,27 +115,13 @@ def generate_loading_order(placements):
         if float(uz) <= 1e-9:
             continue
 
-        supporters = [
-            (index, lower)
-            for index, lower in enumerate(items)
-            if index != upper_index and _supports(upper, lower)
-        ]
-        if not supporters:
+        support_indices = _supporting_indices(upper, items)
+        support_indices.discard(upper_index)
+        if not support_indices:
             raise ValueError(
-                f"产品 {upper.get('label', upper_index)} 位于非地面但找不到完整支撑平台"
+                f"产品 {upper.get('label', upper_index)} 位于非地面但找不到连续完整支撑平台"
             )
-
-        # 与 optimizer 的保守评价口径一致：多个完整支撑候选时选体积较小者。
-        supporters.sort(
-            key=lambda pair: (
-                _placement_volume(pair[1]),
-                _coordinate(pair[1], 0),
-                _coordinate(pair[1], 1),
-                _coordinate(pair[1], 2),
-                str(pair[1].get("label", "")),
-            )
-        )
-        dependencies[upper_index].add(supporters[0][0])
+        dependencies[upper_index].update(support_indices)
 
     remaining = set(range(len(items)))
     installed = set()
