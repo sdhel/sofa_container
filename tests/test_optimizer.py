@@ -229,17 +229,47 @@ class OptimizerTests(unittest.TestCase):
         self.assertEqual({item["column_index"] for item in placements}, {1})
         self.assertEqual({item["layer_index"] for item in placements}, {1})
 
-    def test_row_column_and_layer_indices_follow_x_y_z_axes(self):
+    def test_row_and_column_indices_follow_x_and_y_axes(self):
         placements = [
-            {"box": (100, 50, 50, 10, 10, 10)},
+            {"box": (100, 50, 0, 10, 10, 10)},
             {"box": (0, 100, 0, 10, 10, 10)},
-            {"box": (0, 0, 50, 10, 10, 10)},
+            {"box": (0, 0, 0, 10, 10, 10)},
             {"box": (50, 0, 0, 10, 10, 10)},
         ]
         _annotate_rows_and_layers(placements)
         self.assertEqual(
             [(p["row_index"], p["column_index"], p["layer_index"]) for p in placements],
-            [(3, 2, 2), (1, 3, 1), (1, 1, 2), (2, 1, 1)],
+            [(3, 2, 1), (1, 3, 1), (1, 1, 1), (2, 1, 1)],
+        )
+
+    def test_layer_index_uses_support_chain_not_absolute_z_height(self):
+        placements = [
+            {"label": "wide-ground", "box": (0, 0, 0, 100, 50, 210)},
+            {"label": "upper-at-z210", "box": (0, 0, 210, 100, 50, 10)},
+        ]
+        _annotate_rows_and_layers(placements)
+        self.assertEqual([item["layer_index"] for item in placements], [1, 2])
+
+    def test_layer_index_increases_for_each_support_link(self):
+        placements = [
+            {"label": "ground", "box": (0, 0, 0, 50, 50, 50)},
+            {"label": "middle", "box": (0, 0, 50, 50, 50, 100)},
+            {"label": "top", "box": (0, 0, 150, 50, 50, 20)},
+        ]
+        _annotate_rows_and_layers(placements)
+        self.assertEqual([item["layer_index"] for item in placements], [1, 2, 3])
+
+    def test_combined_support_layer_uses_highest_required_support_layer_plus_one(self):
+        placements = [
+            {"label": "ground-left", "box": (0, 0, 0, 50, 50, 50)},
+            {"label": "ground-right", "box": (50, 0, 0, 50, 50, 20)},
+            {"label": "right-upper-support", "box": (50, 0, 20, 50, 50, 30)},
+            {"label": "combined-upper", "box": (0, 0, 50, 100, 50, 10)},
+        ]
+        _annotate_rows_and_layers(placements)
+        self.assertEqual(
+            [item["layer_index"] for item in placements],
+            [1, 1, 2, 3],
         )
 
     def test_search_progress_callback_reports_attempt_numbers(self):
