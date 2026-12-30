@@ -2,71 +2,54 @@
 
 ## 1. 模块定位
 
-纯 Python 三维长方体装箱计算核心。不得依赖 Streamlit、Pandas 或 Plotly，不负责页面、图表和文件下载。
+纯 Python 三维长方体摆放位置计算核心。不依赖 Streamlit、Pandas 或 Plotly。只负责决定每件产品的最终坐标和方向，不负责安装顺序。
 
 ## 2. 输入与输出契约
 
 单柜输入 items 为列表，每项包含 `sku`、`label`、`dimensions_cm=[L,W,H]`；container 为内部长宽高三元组；allow_rotate 为布尔值。
 
-单柜成功返回 placements 列表，每项包含 sku、label、box、original_dimensions_cm、layer_index、row_index。box 为 `(x,y,z,dx,dy,dz)`。layer_index 从底层 1 开始；row_index 是该层内按 Y 坐标从小到大识别的排号，从 1 开始。无法找到完整摆放时返回 `None`。非法或非正尺寸抛出 ValueError。
+单柜成功返回 placements 列表，每项包含 sku、label、box、original_dimensions_cm、layer_index、row_index。box 为 `(x,y,z,dx,dy,dz)`。layer_index 从底层 1 开始；row_index 根据所有产品的 Y 坐标由小到大动态识别。无法找到完整摆放时返回 `None`。
 
 多柜函数接口：
-`find_multi_container_plan(items, container, allow_rotate=True, search_iterations=30, random_seed=42)`。
+`find_multi_container_plan(items, container, allow_rotate=True, search_iterations=30, random_seed=42, progress_callback=None)`。
 
-成功返回列表，每柜结构为：
-- `container_index`：从 1 开始的整数柜号。
-- `placements`：该柜 placements 列表，顺序同时代表算法生成的装柜顺序。
-- `summary`：由 `summarize_plan` 生成的该柜汇总。
-
-多柜全部 placements 必须完整覆盖输入 items，每件只出现一次。多柜搜索失败返回 `None`；空 items 返回空列表。search_iterations 是随机搜索轮数，必须是正整数；random_seed 用于复现相同搜索结果。
+成功返回列表，每柜结构包含 `container_index`、`placements` 和 `summary`。placements 表示空间摆放结果，不承载安装顺序。所有柜的 placements 必须完整覆盖输入 items，每件只出现一次。
 
 ## 3. 函数职责
 
 - `get_orientations(dimensions, allow_rotate)`：生成允许的轴向尺寸排列。
 - `intersects(a,b)`：判断两个长方体是否发生体积重叠；边界相接不视为重叠。
-- `_is_fully_supported(candidate, placed)`：检查候选件底面是否被已放置产品顶部在同一高度完整覆盖。地面 Z=0 视为完整支撑；高于地面的候选件必须由一张或多张同高度顶面共同完整覆盖，任何未覆盖区域均拒绝。
-- `has_clear_door_path(candidate, placed, container_length)`：检查新包装件沿 +X 方向直线移动到货柜门口时，是否与已放置包装件发生阻挡。
-- `pack_items(items, container, allow_rotate)`：每一步扫描所有尚未装入的产品及当前候选位置，先选择能放在最高可用支撑平台上的产品；若同一高度有多个候选，按输入顺序和位置评分打破平局。这样某件暂时放不上上层时可先跳过，优先装入其他适合上层的平台件；只有当前没有任何可行上层候选时才向较低位置推进。每个候选仍须满足货柜边界、无碰撞、完整支撑和门口直线通道畅通。
-- `_annotate_rows_and_layers(placements)`：根据最终几何坐标动态识别层和排，不预设固定排数；层按 Z 高度排序，层内排按 Y 坐标排序。
+- `_is_fully_supported(candidate, placed)`：检查候选件底面是否被已放置产品顶部在同一高度完整覆盖。地面 Z=0 视为完整支撑；高于地面的候选件必须由一张或多张同高度顶面共同完整覆盖。
+- `_annotate_rows_and_layers(placements)`：根据最终几何坐标动态识别层和排，不预设固定排数；层按 Z 高度排序，排按 Y 坐标排序。
+- `pack_items(items, container, allow_rotate)`：按确定的候选摆放顺序寻找坐标。候选位置必须满足货柜边界、无碰撞和完整几何支撑。不得为生成安装顺序而重复计算或修改摆放坐标。
 - `_candidate_orders(items)`：按体积、最大边、高度、最短边、长度、宽度等规则生成去重排序。
-- `find_loading_plan(items, container, allow_rotate)`：依次尝试候选排序，返回第一份完整单柜可行方案。
-- `find_multi_container_plan(..., search_iterations, random_seed)`：先尝试确定性排序，再按固定随机种子生成多轮随机顺序；每轮按顺序逐件贪心装柜，保留完整可行方案。比较目标依次为：货柜数量更少、最低单柜体积利用率更高、柜间利用率方差更低。
+- `find_loading_plan(items, container, allow_rotate)`：依次尝试候选排序，返回第一份完整单柜可行摆放方案。
+- `find_multi_container_plan(..., search_iterations, random_seed, progress_callback)`：尝试确定性候选排序及随机排序搜索；每次尝试只生成一份候选空间摆放结果。通过 progress_callback 报告阶段、当前尝试次数、总尝试次数及当前最佳货柜数。
 - `calculate_volume(dimensions)`：计算长方体体积。
 - `summarize_plan(placements, container)`：返回件数、货柜体积、已用包装体积和体积利用率。
 
-## 4. 支撑平台与层排规则
+## 4. 摆放约束
 
-货柜地板作为底层支撑。任何 Z>0 的候选件，其整个底面矩形必须由此前已装入产品的顶面共同覆盖，且所有参与支撑的顶面必须处于候选件底面同一 Z 高度。采用矩形区域覆盖检查，不能仅检查中心点或支撑面积比例。该规则允许多件下层产品共同组成平台，但不允许悬空、局部搭边或跨越空隙。
+货柜地板作为底层支撑。任何 Z>0 的候选件，其整个底面矩形必须由此前已放置产品的顶面共同覆盖，且所有参与支撑的顶面必须处于候选件底面同一 Z 高度。采用矩形区域覆盖检查，不能仅检查中心点或支撑面积比例。该规则允许多件下层产品共同组成平台，但不允许悬空、局部搭边或跨越空隙。
 
-层数由实际放置高度动态产生，排数由每层实际 Y 位置动态识别，不限定为两排或固定数量。排号仅用于描述几何分区，不代表沙发型号或预先指定的装载轨道。
+层数由实际放置高度动态产生，排数由实际 Y 坐标动态识别，不限定为两排。完整几何支撑只代表包装长方体的几何承托关系，不代表承重安全。
 
-装载顺序不是机械地按输入清单逐件执行。每一步都会扫描所有未装产品，优先选择当前可行的最高支撑平台；若当前产品无法放在上层但另一件可以，则跳过前者先装后者。只有当前不存在任何可行的高层候选时，才考虑较低位置。每放置一件后重新计算候选点和支撑平台。该优先级是启发式策略，不是固定排数的轮转，也不表示所有真实装柜场景都能简单按层排循环。
+摆放位置搜索不执行安装顺序排序，也不以候选件 +X 门口路径决定候选选择。安装顺序由独立的 `loading_order.py` 在坐标确定后计算。
 
-## 5. 门口通道与装卸顺序约束
+## 5. 多轮搜索和进度回调
 
-货柜门口约定在 X=货柜长度（坐标终点），产品从货柜内部沿 +X 方向直线进出；假设门洞覆盖完整内部 Y-Z 截面。算法按装柜顺序逐件放置。每件新放入的产品，其从自身 X 正方向端面到货柜门口的直线路径不得与此前已放置产品的 Y-Z 投影发生正面积重叠。
+搜索包括确定性候选排序和 search_iterations 轮伪随机打乱。progress_callback 为可选函数；若提供，每次开始一次候选尝试时调用，传入字典字段：`current`、`total`、`phase`、`best_container_count`。current 从 1 开始；phase 为 deterministic 或 random；尚无方案时 best_container_count 为 None。
 
-该规则是简化的直线通道检查，不模拟叉车转向、侧移、抬升、倾斜或人工操作。不得将该模型描述为已验证真实装卸可行。
+随机搜索是多起点启发式，不是穷举，也不保证全局最优。候选排序去重后，实际尝试次数可能少于预计总次数；进度显示以实际执行次数为准，并在结束时补齐完成状态。
 
-## 6. 多轮搜索和方案评分
-
-搜索包括现有确定性排序和 search_iterations 轮伪随机打乱。随机数由 random_seed 控制，保证相同输入和参数可重复。随机搜索是启发式多起点搜索，不是穷举，也不保证全局最优。
-
-方案按以下优先级评分：
-1. 货柜数量最少。
-2. 在货柜数量相同时，优先提高所有货柜中的最低体积利用率。
-3. 最低利用率相同时，优先降低各柜利用率方差。
-
-体积利用率不等同于空间可装性、安全性或重量利用率。
-
-## 7. 坐标与旋转
+## 6. 坐标与旋转
 
 坐标原点位于货柜内部角点。X/Y/Z 分别对应长/宽/高。货柜门口在 X=内部长度端。旋转仅枚举三个尺寸轴的六种正交排列，不允许斜放。
 
-## 8. 约束与异常
+## 7. 约束与异常
 
-货柜长宽高必须大于 0。产品尺寸必须是三个大于 0 的数值。search_iterations 必须为正整数。完整几何支撑只代表包装长方体的几何承托关系，不代表沙发骨架、包装材料或下层产品具有足够承重能力。当前未实现实际门洞尺寸、叉车/人工搬运轨迹、重量、承重、堆叠强度、绑扎和安全间隙。
+货柜长宽高必须大于 0。产品尺寸必须是三个大于 0 的数值。search_iterations 必须为正整数。当前未实现实际门洞尺寸、叉车/人工搬运轨迹、重量、承重、堆叠强度、绑扎和安全间隙。
 
-## 9. 修改要求
+## 8. 修改要求
 
-改变数据契约、候选点规则、旋转策略、评分、搜索顺序或装卸约束时，先更新本说明、总体接口说明和相关测试设计说明，再改代码。所有算法变化必须增加或调整自动化测试。
+改变数据契约、候选点规则、旋转策略、评分或搜索策略时，先更新本说明、总体接口说明和相关测试设计说明，再改代码。所有算法变化必须增加或调整自动化测试。
