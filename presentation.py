@@ -60,16 +60,23 @@ def build_3d_figure(placements, container):
     return fig
 
 
-def render_loading_results(placements, container):
-    """在 Streamlit 页面中展示计算结果。"""
+def render_loading_results(placements, container, container_index=None):
+    """在 Streamlit 中展示一个货柜的装载结果。"""
     dataframe = build_placement_dataframe(placements)
-    st.subheader("装柜位置明细")
+    title = f"货柜 {container_index} · 装柜位置明细" if container_index is not None else "装柜位置明细"
+    st.subheader(title)
     st.dataframe(dataframe, use_container_width=True, hide_index=True)
+    suffix = f"_{container_index}" if container_index is not None else ""
     st.download_button(
-        "下载 CSV 装柜明细",
+        "下载本柜 CSV 装柜明细",
         dataframe.to_csv(index=False).encode("utf-8-sig"),
-        "sofa_loading_plan.csv",
+        f"sofa_loading_plan{suffix}.csv",
         "text/csv",
+        key=f"download_loading_plan{suffix}",
     )
-    st.subheader("三维装柜图")
-    st.plotly_chart(build_3d_figure(placements, container), use_container_width=True)
+    st.subheader(f"货柜 {container_index} · 三维装柜图" if container_index is not None else "三维装柜图")
+    st.plotly_chart(
+        build_3d_figure(placements, container),
+        use_container_width=True,
+        key=f"loading_3d_{container_index}" if container_index is not None else "loading_3d",
+    )

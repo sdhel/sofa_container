@@ -8,36 +8,37 @@ Streamlit 页面入口层，负责用户交互和模块协调。页面层不实�
 
 - 产品配置文件：同目录 `sofa_dimensions.json`。
 - 货柜选择：20GP、40GP、40HQ，或用户自定义内部长宽高。
-- 产品数量：D1、D2、D3 分别输入非负整数。
+- 每套配置：D1、D2、D3 分别输入非负整数，表示一套中各型号包装件数。
+- 总套数：用户输入正整数。
 - 旋转开关：是否允许包装件六面正交旋转。
 
 ## 3. 配置读取与校验
 
 通过脚本所在目录定位 JSON。当前页面要求 D1、D2、D3 均存在；每个 `dimensions_cm` 必须含三个大于 0 的数值。若读取或校验失败，页面显示错误并停止后续流程。若 `data_status=SIMULATED`，页面必须显示模拟数据警告。
 
-## 4. 数据组织
+## 4. 需求展开
 
-按型号数量展开为逐件 items 列表，每项包含：
+每套数量分别记为 `per_set_quantities`。按总套数展开为逐件 items 列表，件数为每套各型号数量乘以总套数。每项包含：
 - `sku`：型号代码。
-- `label`：包含型号、名称和序号的显示标识。
+- `label`：包含型号、名称、套数序号和件序号的唯一显示标识。
 - `dimensions_cm`：JSON 中的原始长宽高。
 
-货柜尺寸按 `(长度, 宽度, 高度)` 传递，单位 cm。
+若每套三种型号数量全为 0，禁止开始计算。总件数显示为每套件数乘以总套数。
 
 ## 5. 调用关系
 
-1. 调用 `optimizer.find_loading_plan(items, container, allow_rotate)`。
-2. 若返回 `None`，展示未找到完整可行方案的提示，并说明启发式搜索限制。
-3. 若成功，调用 `optimizer.summarize_plan(placements, container)` 计算汇总。
-4. 将 placements 和 container 传给 `presentation.render_loading_results`。
+1. 调用 `optimizer.find_multi_container_plan(items, container, allow_rotate)`。
+2. 若返回 `None`，展示未能安排全部产品的提示，并说明启发式搜索限制。
+3. 若成功，结果为按柜分组的列表，每组包含 `container_index`、`placements`、`summary`。
+4. 将每柜 placements 和 container 逐柜传给 `presentation.render_loading_results`。
 
 ## 6. 页面输出
 
-展示所选总件数、货柜/产品总体积、成功安排件数、包装体积利用率，以及展示模块提供的 3D 图、位置表格和 CSV 下载。
+展示总套数、每套组合、沙发总件数、所需货柜总数；逐柜展示件数、体积利用率、位置明细、CSV 下载和三维装柜图。
 
 ## 7. 当前边界
 
-不负责编辑或保存产品 JSON；不保证全局最优；不处理重量、承重、门洞、装卸顺序、安全间隙和异型产品。货柜预设尺寸是参考值。
+不负责编辑或保存产品 JSON；不保证货柜数量全局最少；不处理重量、承重、门洞、装卸顺序、安全间隙和异型产品。货柜预设尺寸是参考值。每柜分配可能跨越不同套装，不保证一套产品全部位于同一柜。
 
 ## 8. 修改要求
 

@@ -4,13 +4,13 @@ from pathlib import Path
 
 import streamlit as st
 
-from optimizer import find_loading_plan, summarize_plan
+from optimizer import find_multi_container_plan
 from presentation import render_loading_results
 
 
 st.set_page_config(page_title="Sofa Container Loading Optimizer", layout="wide")
 st.title("🛋️ Sofa Container Loading Optimizer")
-st.caption("D1 / D2 / D3 按需选择数量 · 模块化三维装柜计算")
+st.caption("用户自定义每套 D1 / D2 / D3 组合与总套数 · 自动估算货柜数量")
 
 BASE_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = BASE_DIR / "sofa_dimensions.json"
@@ -61,67 +61,85 @@ with st.sidebar:
     allow_rotate = st.checkbox("允许包装件六面旋转", value=True)
     st.caption("货柜尺寸为参考值，装柜前请核对实际箱体和门洞尺寸。")
 
-st.subheader("沙发型号与包装尺寸")
-st.caption("尺寸由 sofa_dimensions.json 读取，顺序为长度 × 宽度 × 高度，单位 cm。")
-
+st.subheader("每套沙发组合")
+st.caption("请填写一套中各型号的件数；例如 D1=2、D2=1、D3=1，表示每套共 4 件。")
 sofa_columns = st.columns(3)
-quantities = {}
+per_set_quantities = {}
 for index, code in enumerate(("D1", "D2", "D3")):
     sofa = config["sofas"][code]
     dimensions = tuple(float(value) for value in sofa["dimensions_cm"])
     with sofa_columns[index]:
         st.markdown(f"**{code} · {sofa['name']}**")
-        st.write(
-            f"{dimensions[0]:g} × {dimensions[1]:g} × {dimensions[2]:g} cm"
-        )
-        quantities[code] = int(st.number_input(
-            f"{code} 数量",
+        st.write(f"包装尺寸：{dimensions[0]:g} × {dimensions[1]:g} × {dimensions[2]:g} cm")
+        per_set_quantities[code] = int(st.number_input(
+            f"每套 {code} 数量",
             min_value=0,
             max_value=100,
-            value=0,
+            value=1 if code == "D1" else 0,
             step=1,
-            key=f"quantity_{code}",
+            key=f"per_set_{code}",
         ))
 
-selected_items = []
-for code in ("D1", "D2", "D3"):
-    sofa = config["sofas"][code]
-    for number in range(1, quantities[code] + 1):
-        selected_items.append({
-            "sku": code,
-            "label": f"{code} {sofa['name']} #{number}",
-            "dimensions_cm": sofa["dimensions_cm"],
-        })
+total_sets = int(st.number_input(
+    "总套数",
+    min_value=1,
+    max_value=10000,
+    value=1,
+    step=1,
+))
+per_set_total = sum(per_set_quantities.values())
+total_items = per_set_total * total_sets
 
-total_items = len(selected_items)
-st.metric("本次选择沙发总件数", total_items)
+summary_columns = st.columns(3)
+summary_columns[0].metric("每套沙发件数", per_set_total)
+summary_columns[1].metric("总套数", total_sets)
+summary_columns[2].metric("沙发总件数", total_items)
 
-if st.button("计算装柜方案", type="primary", disabled=(total_items == 0)):
+if st.button("计算所需货柜及摆放方案", type="primary", disabled=(per_set_total == 0)):
+    selected_items = []
+    for set_number in range(1, total_sets + 1):
+        for code in ("D1", "D2", "D3"):
+            sofa = config["sofas"][code]
+            for item_number in range(1, per_set_quantities[code] + 1):
+                selected_items.append({
+                    "sku": code,
+                    "label": f"第{set_number}套 {code} {sofa['name']} #{item_number}",
+                    "dimensions_cm": sofa["dimensions_cm"],
+                })
+
     container_volume = container[0] * container[1] * container[2]
     selected_volume = sum(
         item["dimensions_cm"][0] * item["dimensions_cm"][1] * item["dimensions_cm"][2]
         for item in selected_items
     )
-    left, right = st.columns(2)
-    left.metric("货柜内部体积", f"{container_volume:,.0f} cm³")
-    right.metric("沙发总体积", f"{selected_volume:,.0f} cm³")
+    volume_columns = st.columns(2)
+    volume_columns[0].metric("单个货柜内部体积", f"{container_volume:,.0f} cm³")
+    volume_columns[1].metric("全部沙发包装总体积", f"{selected_volume:,.0f} cm³")
 
-    with st.spinner("正在计算三维摆放位置…"):
-        placements = find_loading_plan(selected_items, container, allow_rotate)
+    with st.spinner("正在计算货柜分配及每柜三维摆放位置…"):
+        container_plans = find_multi_container_plan(selected_items, container, allow_rotate)
 
-    if placements is None:
-        st.error("当前算法未能将所选沙发全部装入该货柜。")
-        st.info("可尝试更大货柜、减少数量或允许旋转。启发式算法未找到方案，不代表数学上绝对装不下。")
+    if container_plans is None:
+        st.error("当前算法未能将全部沙发安排到货柜。")
+        st.info("可尝试更大货柜或允许旋转。启发式算法未找到方案，不代表数学上绝对装不下。")
     else:
-        summary = summarize_plan(placements, container)
-        metric_a, metric_b = st.columns(2)
-        metric_a.metric("成功安排件数", summary["item_count"])
-        metric_b.metric("包装体积利用率", f"{summary['volume_utilization']:.1%}")
-        st.success(f"已生成 {summary['item_count']} 件沙发的可行摆放方案。")
-        render_loading_results(placements, container)
+        total_containers = len(container_plans)
+        st.success(f"计算完成：共 {total_sets} 套、{total_items} 件沙发，估算需要 {total_containers} 个 {container_name} 货柜。")
+        st.metric("所需货柜总数", total_containers)
+
+        for plan in container_plans:
+            index = plan["container_index"]
+            placements = plan["placements"]
+            summary = plan["summary"]
+            with st.expander(
+                f"货柜 {index} · {summary['item_count']} 件 · 体积利用率 {summary['volume_utilization']:.1%}",
+                expanded=(index == 1),
+            ):
+                render_loading_results(placements, container, container_index=index)
 
 st.divider()
 st.caption(
     "当前按包装长方体计算，暂未考虑重量、承重、叠放强度、货柜门洞、装卸顺序、"
-    "绑扎及安全间隙。结果为启发式可行方案，不保证全局最优；实际装柜前请复核。"
+    "绑扎及安全间隙。多柜数量由启发式算法估算，不保证货柜数量绝对最少；"
+    "实际装柜前请使用真实包装尺寸并复核。"
 )
