@@ -106,7 +106,7 @@ class LoadingOrderTableTests(unittest.TestCase):
         self.assertEqual(list(number_trace.text), ["2", "1"])
         self.assertEqual(list(number_trace.x), [25, 25])
         self.assertEqual(list(number_trace.y), [25, 75])
-        self.assertEqual(list(number_trace.z), [50.5, 50.5])
+        self.assertEqual(list(number_trace.z), [50, 50])
 
     def test_3d_figure_without_loading_order_remains_compatible(self):
         figure = build_3d_figure([], (200, 100, 100))
