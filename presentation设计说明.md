@@ -4,7 +4,7 @@
 装柜结果展示模块。负责把 optimizer 返回的 placements 转成位置明细表、Plotly 3D 图、页面内安装顺序表及 CSV 导出。不负责搜索摆放位置或改变计算结果。
 
 ## 2. 输入契约
-- placements：单个货柜的空间摆放结果，每项含 sku、label、box、row_index（X排）、column_index（Y列）、layer_index（Z层）；列表顺序不代表安装顺序。
+- placements：单个货柜的空间摆放结果，每项含 sku、label、box、row_index（X排）、column_index（Y列）、layer_index（实际支撑层级）；列表顺序不代表安装顺序。
 - loading_order：由 loading_order.py 生成的安装顺序列表，包含同一批产品，列表顺序就是建议安装顺序。
 - container：货柜内部长宽高，单位 cm。
 - box 格式为 `(x,y,z,dx,dy,dz)`，其中位置和尺寸均以 cm 表示。
@@ -18,7 +18,7 @@
 ## 4. 页面内表格与 CSV 导出
 位置明细表在三维图之前，保留“下载位置明细 CSV”。每柜完整三维装柜图下方直接显示安装顺序表，保留“下载安装顺序 CSV”。两个 CSV 分别导出对应 DataFrame 的全部列，使用 UTF-8 BOM 编码。多柜页面每柜独立显示表格和下载按钮。导出不得重新排序或修改 placements/loading_order。
 
-两张表统一显示“排 X”“列 Y”“层 Z”对应字段；排号来自 row_index，列号来自 column_index，层号来自 layer_index。表格和 CSV 的字段值必须与 box 坐标一致。
+两张表统一显示“排 X”“列 Y”“层 Z”对应字段；排号来自 row_index，列号来自 column_index，层号来自 layer_index。这里的“层 Z”表示按实际支撑依赖计算的物理层级，不是 Z 坐标分档；地板产品为第 1 层，上层产品为必要支撑件最高层级加 1。表格、3D 悬浮信息和 CSV 使用同一层级值。
 
 ## 5. 逐件装柜动画
 动画使用 loading_order 列表，每次点击显示下一件。动画顺序必须已经满足支撑平台先安装的依赖规则。动画不改变坐标，不自动播放；重新开始将进度归零，各货柜进度独立。
