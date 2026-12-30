@@ -191,6 +191,25 @@ class OptimizerTests(unittest.TestCase):
         self.assertIsNotNone(placements)
         self.assertEqual({item["row_index"] for item in placements}, {1, 2, 3})
 
+    def test_search_progress_callback_reports_attempt_numbers(self):
+        items = [
+            {"sku": "D1", "label": f"D1 #{i}", "dimensions_cm": [30 + i, 30, 30]}
+            for i in range(1, 5)
+        ]
+        events = []
+        find_multi_container_plan(
+            items, (100, 100, 100), True, search_iterations=3,
+            progress_callback=events.append,
+        )
+        self.assertTrue(events)
+        self.assertEqual(events[-1]["phase"], "complete")
+        self.assertEqual(events[-1]["current"], events[-1]["total"])
+        self.assertEqual(
+            [event["current"] for event in events if event["phase"] != "complete"],
+            list(range(1, events[-1]["total"] + 1)),
+        )
+        self.assertIn("best_container_count", events[0])
+
     def test_search_iterations_must_be_positive_integer(self):
         items = [{"sku": "D1", "label": "D1 #1", "dimensions_cm": [20, 20, 20]}]
         with self.assertRaises(ValueError):
