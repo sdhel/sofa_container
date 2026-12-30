@@ -1,6 +1,12 @@
 import unittest
 
-from optimizer import find_loading_plan, find_multi_container_plan, get_orientations, intersects
+from optimizer import (
+    _plan_score,
+    find_loading_plan,
+    find_multi_container_plan,
+    get_orientations,
+    intersects,
+)
 
 
 class OptimizerTests(unittest.TestCase):
@@ -35,7 +41,7 @@ class OptimizerTests(unittest.TestCase):
             {"sku": "D2", "label": "D2 #1", "dimensions_cm": [60, 60, 60]},
             {"sku": "D3", "label": "D3 #1", "dimensions_cm": [60, 60, 60]},
         ]
-        plans = find_multi_container_plan(items, (100, 60, 60), False)
+        plans = find_multi_container_plan(items, (100, 60, 60), False, 10)
         self.assertIsNotNone(plans)
         self.assertEqual(sum(len(plan["placements"]) for plan in plans), 3)
         labels = [p["label"] for plan in plans for p in plan["placements"]]
@@ -50,7 +56,7 @@ class OptimizerTests(unittest.TestCase):
             {"sku": "D1", "label": f"D1 #{i}", "dimensions_cm": [60, 60, 60]}
             for i in range(1, 4)
         ]
-        plans = find_multi_container_plan(items, (100, 60, 60), False)
+        plans = find_multi_container_plan(items, (100, 60, 60), False, 10)
         self.assertIsNotNone(plans)
         for plan in plans:
             boxes = [item["box"] for item in plan["placements"]]
@@ -62,6 +68,54 @@ class OptimizerTests(unittest.TestCase):
             for i, box in enumerate(boxes):
                 for other in boxes[i + 1:]:
                     self.assertFalse(intersects(box, other))
+
+    def test_multi_start_search_is_reproducible(self):
+        items = [
+            {"sku": "D1", "label": f"D1 #{i}", "dimensions_cm": [40 + i, 50, 60]}
+            for i in range(1, 8)
+        ]
+        first = find_multi_container_plan(items, (120, 100, 100), True, 20, 123)
+        second = find_multi_container_plan(items, (120, 100, 100), True, 20, 123)
+        self.assertEqual(first, second)
+
+    def test_more_search_rounds_never_discards_deterministic_baseline(self):
+        items = [
+            {"sku": "D1", "label": f"D1 #{i}", "dimensions_cm": [60, 50 + i, 60]}
+            for i in range(1, 9)
+        ]
+        baseline = find_multi_container_plan(items, (150, 100, 100), True, 1, 42)
+        expanded = find_multi_container_plan(items, (150, 100, 100), True, 30, 42)
+        self.assertIsNotNone(baseline)
+        self.assertIsNotNone(expanded)
+        self.assertLessEqual(len(expanded), len(baseline))
+
+    def test_plan_score_prefers_fewer_containers(self):
+        one_container = [{
+            "summary": {"volume_utilization": 0.3}
+        }]
+        two_containers = [
+            {"summary": {"volume_utilization": 0.9}},
+            {"summary": {"volume_utilization": 0.9}},
+        ]
+        self.assertLess(_plan_score(one_container), _plan_score(two_containers))
+
+    def test_plan_score_prefers_higher_minimum_utilization(self):
+        balanced = [
+            {"summary": {"volume_utilization": 0.6}},
+            {"summary": {"volume_utilization": 0.6}},
+        ]
+        unbalanced = [
+            {"summary": {"volume_utilization": 0.9}},
+            {"summary": {"volume_utilization": 0.3}},
+        ]
+        self.assertLess(_plan_score(balanced), _plan_score(unbalanced))
+
+    def test_search_iterations_must_be_positive_integer(self):
+        items = [
+            {"sku": "D1", "label": "D1 #1", "dimensions_cm": [20, 20, 20]}
+        ]
+        with self.assertRaises(ValueError):
+            find_multi_container_plan(items, (100, 100, 100), search_iterations=0)
 
 
 if __name__ == "__main__":
