@@ -256,6 +256,7 @@ def find_multi_container_plan(
         if progress_callback:
             progress_callback({
                 "current": 0, "total": 0, "phase": "complete",
+                "status": "complete",
                 "best_container_count": 0,
             })
         return []
