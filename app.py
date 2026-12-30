@@ -19,6 +19,7 @@ CONTAINERS = {
     "40GP": (1203, 235, 239),
     "40HQ": (1203, 235, 269),
 }
+RESULT_STATE_KEY = "loading_result"
 
 
 def load_sofa_config():
@@ -116,40 +117,66 @@ if st.button("计算所需货柜及摆放方案", type="primary", disabled=(per_
         item["dimensions_cm"][0] * item["dimensions_cm"][1] * item["dimensions_cm"][2]
         for item in selected_items
     )
-    volume_columns = st.columns(2)
-    volume_columns[0].metric("单个货柜内部体积", f"{container_volume:,.0f} cm³")
-    volume_columns[1].metric("全部沙发包装总体积", f"{selected_volume:,.0f} cm³")
-
     with st.spinner("正在计算货柜分配及每柜三维摆放位置…"):
         container_plans = find_multi_container_plan(
             selected_items, container, allow_rotate, search_iterations=search_iterations
         )
 
     if container_plans is None:
+        st.session_state.pop(RESULT_STATE_KEY, None)
         st.error("当前算法未能将全部沙发安排到货柜。")
         st.info("可尝试更大货柜或允许旋转。启发式算法未找到方案，不代表数学上绝对装不下。")
     else:
-        total_containers = len(container_plans)
-        utilizations = [plan["summary"]["volume_utilization"] for plan in container_plans]
-        average_utilization = sum(utilizations) / len(utilizations) if utilizations else 0
-        lowest_utilization = min(utilizations) if utilizations else 0
-        st.success(f"计算完成：共 {total_sets} 套、{total_items} 件沙发，估算需要 {total_containers} 个 {container_name} 货柜。")
-        result_columns = st.columns(4)
-        result_columns[0].metric("所需货柜总数", total_containers)
-        result_columns[1].metric("搜索轮数", search_iterations)
-        result_columns[2].metric("最低单柜利用率", f"{lowest_utilization:.1%}")
-        result_columns[3].metric("平均单柜利用率", f"{average_utilization:.1%}")
-        st.caption("当前展示的是多轮搜索找到的较优方案：优先减少货柜数量，其次提高最低单柜利用率，并尽量让各柜装载更均衡；不保证数学意义上的全局最优。")
+        # 保存结果，确保动画按钮触发 Streamlit rerun 时不会丢失计算方案。
+        st.session_state[RESULT_STATE_KEY] = {
+            "container_plans": container_plans,
+            "container": tuple(container),
+            "container_name": container_name,
+            "total_sets": total_sets,
+            "total_items": total_items,
+            "search_iterations": search_iterations,
+            "container_volume": container_volume,
+            "selected_volume": selected_volume,
+        }
 
-        for plan in container_plans:
-            index = plan["container_index"]
-            placements = plan["placements"]
-            summary = plan["summary"]
-            with st.expander(
-                f"货柜 {index} · {summary['item_count']} 件 · 体积利用率 {summary['volume_utilization']:.1%}",
-                expanded=(index == 1),
-            ):
-                render_loading_results(placements, container, container_index=index)
+# 结果渲染必须位于计算按钮之外：动画每次点击都会触发页面 rerun。
+saved_result = st.session_state.get(RESULT_STATE_KEY)
+if saved_result:
+    container_plans = saved_result["container_plans"]
+    saved_container = saved_result["container"]
+    saved_container_name = saved_result["container_name"]
+    saved_total_sets = saved_result["total_sets"]
+    saved_total_items = saved_result["total_items"]
+    saved_search_iterations = saved_result["search_iterations"]
+
+    volume_columns = st.columns(2)
+    volume_columns[0].metric("单个货柜内部体积", f"{saved_result['container_volume']:,.0f} cm³")
+    volume_columns[1].metric("全部沙发包装总体积", f"{saved_result['selected_volume']:,.0f} cm³")
+
+    total_containers = len(container_plans)
+    utilizations = [plan["summary"]["volume_utilization"] for plan in container_plans]
+    average_utilization = sum(utilizations) / len(utilizations) if utilizations else 0
+    lowest_utilization = min(utilizations) if utilizations else 0
+    st.success(
+        f"计算完成：共 {saved_total_sets} 套、{saved_total_items} 件沙发，"
+        f"估算需要 {total_containers} 个 {saved_container_name} 货柜。"
+    )
+    result_columns = st.columns(4)
+    result_columns[0].metric("所需货柜总数", total_containers)
+    result_columns[1].metric("搜索轮数", saved_search_iterations)
+    result_columns[2].metric("最低单柜利用率", f"{lowest_utilization:.1%}")
+    result_columns[3].metric("平均单柜利用率", f"{average_utilization:.1%}")
+    st.caption("当前展示的是多轮搜索找到的较优方案：优先减少货柜数量，其次提高最低单柜利用率，并尽量让各柜装载更均衡；不保证数学意义上的全局最优。")
+
+    for plan in container_plans:
+        index = plan["container_index"]
+        placements = plan["placements"]
+        summary = plan["summary"]
+        with st.expander(
+            f"货柜 {index} · {summary['item_count']} 件 · 体积利用率 {summary['volume_utilization']:.1%}",
+            expanded=(index == 1),
+        ):
+            render_loading_results(placements, saved_container, container_index=index)
 
 st.divider()
 st.caption(
