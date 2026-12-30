@@ -33,7 +33,7 @@ Streamlit 页面入口层，负责用户交互和模块协调。页面层不实�
 
 1. 调用 `optimizer.find_multi_container_plan(items, container, allow_rotate, search_iterations)`。
 2. 若返回 `None`，展示未能安排全部产品的提示，并清除之前的结果。
-3. 若成功，结果为按柜分组的列表，每组包含 `container_index`、`placements`、`summary`，保存到会话状态。
+3. 若成功，结果为按柜分组的列表，每组包含 `container_index`、`placements`、`summary`，保存到会话状态。每个 placement 除产品标识和 box 外，还包含 optimizer 根据坐标生成的 `layer_index`、`row_index`。
 4. 从会话状态读取结果，将每柜 placements 和 container 逐柜传给 `presentation.render_loading_results`。
 
 ## 7. 页面输出
@@ -44,7 +44,7 @@ Streamlit 页面入口层，负责用户交互和模块协调。页面层不实�
 
 ## 8. 当前边界
 
-不负责编辑或保存产品 JSON；多轮随机搜索不保证货柜数量全局最少；不处理重量、承重、门洞、装卸顺序、安全间隙和异型产品。货柜预设尺寸是参考值。每柜分配可能跨越不同套装，不保证一套产品全部位于同一柜。
+不负责编辑或保存产品 JSON；多轮随机搜索不保证货柜数量全局最少。optimizer 只实现简化的 +X 直线门口通道检查和包装长方体几何支撑，不模拟实际门洞尺寸、叉车/人工搬运轨迹，也不判断重量、承重、堆叠强度、绑扎、安全间隙和异型产品。货柜预设尺寸是参考值。每柜分配可能跨越不同套装，不保证一套产品全部位于同一柜。
 
 ## 9. 修改要求
 
