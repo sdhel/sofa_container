@@ -173,12 +173,12 @@ class OptimizerTests(unittest.TestCase):
         self.assertTrue(_is_fully_supported((0, 0, 50, 50, 50, 50), placed))
         self.assertFalse(_is_fully_supported((0, 0, 50, 60, 50, 50), placed))
 
-    def test_multiple_products_cannot_be_combined_as_one_support_platform(self):
+    def test_multiple_products_can_form_one_continuous_support_platform(self):
         placed = [
             {"box": (0, 0, 0, 50, 50, 50)},
             {"box": (50, 0, 0, 50, 50, 50)},
         ]
-        self.assertFalse(_is_fully_supported((0, 0, 50, 100, 50, 40), placed))
+        self.assertTrue(_is_fully_supported((0, 0, 50, 100, 50, 40), placed))
 
     def test_d3_sized_base_cannot_be_supported_by_d1_sized_base(self):
         # D1 顶面为 100 x 90；D3 底面为 210 x 90，长度明显超出。
