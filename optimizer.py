@@ -2,6 +2,8 @@
 import random
 from itertools import permutations
 
+from support_geometry import annotate_support_layers, rectangles_cover_footprint
+
 
 def get_orientations(dimensions, allow_rotate=True):
     dims = tuple(float(v) for v in dimensions)
@@ -18,71 +20,29 @@ def intersects(a, b):
     )
 
 
-def _rectangles_cover_footprint(x, y, dx, dy, rectangles, tolerance=1e-9):
-    """判断同一高度的多个矩形并集能否无缝覆盖指定矩形。"""
-    x_end, y_end = x + dx, y + dy
-    clipped = []
-    x_edges = {x, x_end}
-    y_edges = {y, y_end}
-
-    for rx, ry, rdx, rdy in rectangles:
-        left = max(x, rx)
-        right = min(x_end, rx + rdx)
-        bottom = max(y, ry)
-        top = min(y_end, ry + rdy)
-        if right - left <= tolerance or top - bottom <= tolerance:
-            continue
-        clipped.append((left, bottom, right, top))
-        x_edges.update((left, right))
-        y_edges.update((bottom, top))
-
-    if not clipped:
-        return False
-
-    sorted_x = sorted(x_edges)
-    sorted_y = sorted(y_edges)
-    for x_index in range(len(sorted_x) - 1):
-        cell_x = (sorted_x[x_index] + sorted_x[x_index + 1]) / 2
-        for y_index in range(len(sorted_y) - 1):
-            cell_y = (sorted_y[y_index] + sorted_y[y_index + 1]) / 2
-            if not any(
-                left - tolerance <= cell_x <= right + tolerance
-                and bottom - tolerance <= cell_y <= top + tolerance
-                for left, bottom, right, top in clipped
-            ):
-                return False
-    return True
-
-
 def _is_fully_supported(candidate, placed, tolerance=1e-9):
     """候选件底面必须被同一高度的一件或多件下层产品顶部完整覆盖。"""
     x, y, z, dx, dy, dz = candidate
     if abs(z) <= tolerance:
         return True
-
     support_rectangles = []
     for item in placed:
         ox, oy, oz, odx, ody, odz = item["box"]
         if abs((oz + odz) - z) <= tolerance:
             support_rectangles.append((ox, oy, odx, ody))
-
-    return _rectangles_cover_footprint(
-        x, y, dx, dy, support_rectangles, tolerance
-    )
+    return rectangles_cover_footprint(x, y, dx, dy, support_rectangles, tolerance)
 
 
 def _annotate_rows_and_layers(placements):
-    """按坐标起点分别生成 X 排、Y 列、Z 层编号，不限定数量。"""
-    axis_fields = (
-        (0, "row_index"),       # 排：X 货柜长度方向
-        (1, "column_index"),    # 列：Y 货柜宽度方向
-        (2, "layer_index"),     # 层：Z 货柜高度方向
-    )
-    for axis, field in axis_fields:
-        positions = sorted({round(item["box"][axis], 6) for item in placements})
-        lookup = {position: index for index, position in enumerate(positions, start=1)}
-        for item in placements:
-            item[field] = lookup[round(item["box"][axis], 6)]
+    """按 X/Y 起点生成排号、列号，并按真实支撑依赖计算物理层级。"""
+    xs = sorted({round(item["box"][0], 6) for item in placements})
+    ys = sorted({round(item["box"][1], 6) for item in placements})
+    x_lookup = {value: index for index, value in enumerate(xs, start=1)}
+    y_lookup = {value: index for index, value in enumerate(ys, start=1)}
+    for item in placements:
+        item["row_index"] = x_lookup[round(item["box"][0], 6)]
+        item["column_index"] = y_lookup[round(item["box"][1], 6)]
+    placements[:] = annotate_support_layers(placements)
     return placements
 
 
