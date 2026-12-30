@@ -18,29 +18,57 @@ def intersects(a, b):
     )
 
 
+def _rectangles_cover_footprint(x, y, dx, dy, rectangles, tolerance=1e-9):
+    """判断同一高度的多个矩形并集能否无缝覆盖指定矩形。"""
+    x_end, y_end = x + dx, y + dy
+    clipped = []
+    x_edges = {x, x_end}
+    y_edges = {y, y_end}
+
+    for rx, ry, rdx, rdy in rectangles:
+        left = max(x, rx)
+        right = min(x_end, rx + rdx)
+        bottom = max(y, ry)
+        top = min(y_end, ry + rdy)
+        if right - left <= tolerance or top - bottom <= tolerance:
+            continue
+        clipped.append((left, bottom, right, top))
+        x_edges.update((left, right))
+        y_edges.update((bottom, top))
+
+    if not clipped:
+        return False
+
+    sorted_x = sorted(x_edges)
+    sorted_y = sorted(y_edges)
+    for x_index in range(len(sorted_x) - 1):
+        cell_x = (sorted_x[x_index] + sorted_x[x_index + 1]) / 2
+        for y_index in range(len(sorted_y) - 1):
+            cell_y = (sorted_y[y_index] + sorted_y[y_index + 1]) / 2
+            if not any(
+                left - tolerance <= cell_x <= right + tolerance
+                and bottom - tolerance <= cell_y <= top + tolerance
+                for left, bottom, right, top in clipped
+            ):
+                return False
+    return True
+
+
 def _is_fully_supported(candidate, placed, tolerance=1e-9):
-    """候选件底面必须被同一件下层产品的顶部完整包含。"""
+    """候选件底面必须被同一高度的一件或多件下层产品顶部完整覆盖。"""
     x, y, z, dx, dy, dz = candidate
     if abs(z) <= tolerance:
         return True
 
-    x_end, y_end = x + dx, y + dy
+    support_rectangles = []
     for item in placed:
         ox, oy, oz, odx, ody, odz = item["box"]
-        if abs((oz + odz) - z) > tolerance:
-            continue
+        if abs((oz + odz) - z) <= tolerance:
+            support_rectangles.append((ox, oy, odx, ody))
 
-        # 必须由单件下层产品独立承托，禁止拼接多个产品的顶面。
-        fully_contained = (
-            ox - tolerance <= x
-            and oy - tolerance <= y
-            and ox + odx + tolerance >= x_end
-            and oy + ody + tolerance >= y_end
-        )
-        if fully_contained:
-            return True
-
-    return False
+    return _rectangles_cover_footprint(
+        x, y, dx, dy, support_rectangles, tolerance
+    )
 
 
 def _annotate_rows_and_layers(placements):
