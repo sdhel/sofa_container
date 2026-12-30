@@ -2,7 +2,7 @@
 
 ## 1. 模块定位
 
-装柜结果的展示与导出模块。负责把 optimizer 返回的 placements 转成表格、CSV 和 Plotly 3D 图。不负责搜索摆放位置或改变计算结果。
+装柜结果展示模块。负责把 optimizer 返回的 placements 转成位置明细表、Plotly 3D 图和页面内安装顺序表。不负责搜索摆放位置或改变计算结果。
 
 ## 2. 输入契约
 
@@ -15,17 +15,16 @@ box 格式为 `(x,y,z,dx,dy,dz)`，其中位置和尺寸均以 cm 表示。
 ## 3. 函数职责
 
 - `build_placement_dataframe(placements, loading_order)`：生成中文位置明细 DataFrame，包含安装顺序、产品标识、动态层号、动态排号、X/Y/Z 位置和摆放长宽高。
-- `build_loading_order_dataframe(loading_order)`：按 loading_order 当前列表顺序生成独立安装顺序 DataFrame。必须逐行按安装顺序编号，不得再按坐标排序；列至少包括安装顺序、产品、排号、层号、X/Y/Z 位置和摆放长宽高。
+- `build_loading_order_dataframe(loading_order)`：按 loading_order 当前列表顺序生成页面内安装顺序 DataFrame。必须逐行按安装顺序编号，不得再按坐标排序；列至少包括安装顺序、产品、排号、层号、X/Y/Z 位置和摆放长宽高。
 - `build_3d_figure(placements, container)`：为每个包装长方体创建 Plotly Mesh3d，并设置货柜坐标轴范围、比例和图例；允许 placements 为空列表，用于显示空货柜；在 X=货柜长度端标示货柜门口。
-- `render_loading_results(placements, loading_order, container, container_index=None)`：显示指定货柜编号、位置表、位置明细 CSV、独立安装顺序 CSV、完整三维装柜图，以及逐件装柜动画。
+- `render_loading_results(placements, loading_order, container, container_index=None)`：依次显示位置明细表、完整三维装柜图、紧随三维图下方的安装顺序表，以及逐件装柜动画。
 
-## 4. CSV 导出规则
+## 4. 页面内安装顺序表
 
-每柜提供两个独立下载：
-1. 位置明细 CSV：按空间 placements 顺序显示，包含“安装顺序”列，方便从空间位置反查安装序号。
-2. 安装顺序 CSV：严格按 loading_order 顺序排列，一行一件，安装顺序从 1 连续编号；不得按 placements 顺序输出。使用 UTF-8 BOM，便于 Excel 识别中文。文件名为 `sofa_loading_order_N.csv`；单柜无编号时使用 `sofa_loading_order.csv`。
-
-安装顺序 CSV 的顺序必须与逐件动画完全一致，不能在导出函数内重新生成或调整顺序。
+- 不再要求用户下载 CSV 查看安装顺序。
+- 每柜完整三维装柜图下方直接显示安装顺序表，按 loading_order 原顺序排列，安装顺序从 1 连续编号。
+- 表格字段包括安装顺序、产品、排号、层号、X/Y/Z 位置和摆放长宽高。
+- 页面位置明细表仍显示在三维图之前，便于按空间位置查看产品。
 
 ## 5. 逐件装柜动画
 
@@ -36,11 +35,11 @@ box 格式为 `(x,y,z,dx,dy,dz)`，其中位置和尺寸均以 cm 表示。
 - 动画三维图只传入 loading_order 的前 N 件；未装入的产品不显示，货柜边界和坐标轴保持完整。
 - 显示当前进度 N / 总件数；全部装完后提示动画完成，并禁用继续装入按钮。
 - 不自动播放，不使用计时器；用户每次点击推进一件。不同货柜的进度键必须互相独立。
-- 动画和原有完整三维图并存，静态完整图、位置表和 CSV 不受动画进度影响。
+- 动画和原有完整三维图并存，静态完整图、位置表和安装顺序表不受动画进度影响。
 
 ## 6. 展示规则
 
-位置明细表和 CSV 显示动态层号、排号；层数和排数由计算结果决定，不预设两排。D1、D2、D3 使用固定颜色区分；未知型号使用默认灰色。三维坐标轴范围按货柜内部尺寸设置。货柜门口标记在 X=长度端。多柜页面由 app 逐柜调用本函数，每柜独立表格、CSV、完整 3D 图和动画。
+位置明细表和 CSV 显示动态层号、排号；层数和排数由计算结果决定，不预设两排。D1、D2、D3 使用固定颜色区分；未知型号使用默认灰色。三维坐标轴范围按货柜内部尺寸设置。货柜门口标记在 X=长度端。多柜页面由 app 逐柜调用本函数，每柜独立位置明细表、完整 3D 图、安装顺序表和动画。
 
 ## 7. 当前边界
 
