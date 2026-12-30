@@ -5,6 +5,7 @@ import unittest
 from presentation import (
     build_loading_order_dataframe,
     build_loading_order_csv,
+    build_3d_figure,
     build_placement_csv,
     build_placement_dataframe,
 )
@@ -93,6 +94,23 @@ class LoadingOrderTableTests(unittest.TestCase):
         self.assertEqual(rows[0]["列 Y"], "3")
         self.assertEqual(rows[0]["X位置(cm)"], "10")
 
+
+    def test_3d_figure_shows_installation_numbers_from_loading_order(self):
+        placements = [
+            placement("sofa-a", 1, 1, 1, (0, 0, 0, 50, 50, 50)),
+            placement("sofa-b", 1, 2, 1, (0, 50, 0, 50, 50, 50)),
+        ]
+        loading_order = [placements[1], placements[0]]
+        figure = build_3d_figure(placements, (200, 100, 100), loading_order=loading_order)
+        number_trace = next(trace for trace in figure.data if trace.name == "安装顺序编号")
+        self.assertEqual(list(number_trace.text), ["2", "1"])
+        self.assertEqual(list(number_trace.x), [25, 25])
+        self.assertEqual(list(number_trace.y), [25, 75])
+        self.assertEqual(list(number_trace.z), [50.5, 50.5])
+
+    def test_3d_figure_without_loading_order_remains_compatible(self):
+        figure = build_3d_figure([], (200, 100, 100))
+        self.assertFalse(any(trace.name == "安装顺序编号" for trace in figure.data))
 
 if __name__ == "__main__":
     unittest.main()
