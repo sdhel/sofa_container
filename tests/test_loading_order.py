@@ -65,6 +65,17 @@ class LoadingOrderTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             generate_loading_order(placements)
 
+    def test_stale_layer_indices_are_recalculated_from_support_geometry(self):
+        placements = [
+            item("upper-at-z210", 0, 0, 210, 1, 1, 4, (100, 50, 10)),
+            item("wide-ground", 0, 0, 0, 1, 1, 1, (100, 50, 210)),
+        ]
+        ordered = generate_loading_order(placements)
+        self.assertEqual(
+            [(entry["label"], entry["layer_index"]) for entry in ordered],
+            [("wide-ground", 1), ("upper-at-z210", 2)],
+        )
+
     def test_support_chain_is_installed_from_ground_up(self):
         placements = [
             item("top", 0, 0, 100, 1, 1, 3),
