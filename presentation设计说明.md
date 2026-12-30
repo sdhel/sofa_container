@@ -6,7 +6,8 @@
 
 ## 2. 输入契约
 
-- placements：单个货柜计算成功返回的放置列表，每项含 sku、label、box、layer_index、row_index；列表顺序为算法计算的装柜顺序。
+- placements：单个货柜的空间摆放结果，每项含 sku、label、box、layer_index、row_index；列表顺序不代表安装顺序。
+- loading_order：由 loading_order.py 生成的安装顺序列表，包含 placements 中的同一批产品引用，不重新计算坐标。
 - container：货柜内部长宽高，单位 cm。
 
 box 格式为 `(x,y,z,dx,dy,dz)`，其中位置和尺寸均以 cm 表示。
@@ -15,11 +16,11 @@ box 格式为 `(x,y,z,dx,dy,dz)`，其中位置和尺寸均以 cm 表示。
 
 - `build_placement_dataframe(placements)`：生成中文位置明细 DataFrame，包含产品标识、动态层号、动态排号、X/Y/Z 位置和摆放长宽高。
 - `build_3d_figure(placements, container)`：为每个包装长方体创建 Plotly Mesh3d，并设置货柜坐标轴范围、比例和图例；允许 placements 为空列表，用于显示空货柜；在 X=货柜长度端标示货柜门口。
-- `render_loading_results(placements, container, container_index=None)`：显示指定货柜编号、位置表、CSV 下载、完整三维装柜图，以及逐件装柜动画。
+- `render_loading_results(placements, loading_order, container, container_index=None)`：显示指定货柜编号、位置表、CSV 下载、完整三维装柜图，以及逐件装柜动画。
 
 ## 4. 逐件装柜动画
 
-动画使用计算完成的 placements 顺序，该顺序是满足门口通道约束的装柜顺序。货柜门在 X=货柜长度端，动画从第 1 件开始逐件显示；建议卸货顺序为动画顺序的反向。
+动画使用 loading_order 列表，不直接使用 placements 原始顺序。货柜门在 X=货柜长度端，动画从第 1 件开始逐件显示；建议卸货顺序为动画顺序的反向。
 
 - “装入下一件”按钮每点击一次，已装件数增加 1，最多到该柜总件数。
 - “重新开始动画”将已装件数归零。
@@ -34,7 +35,7 @@ box 格式为 `(x,y,z,dx,dy,dz)`，其中位置和尺寸均以 cm 表示。
 
 ## 6. 当前边界
 
-图形是包装长方体的示意图，不代表真实沙发曲面或包装细节。动画按算法的装柜顺序逐件显示；该顺序包含平台支撑约束下的动态层排安排，不模拟重力下落、碰撞物理或真实叉车动作。门口通道约束假设门洞覆盖完整内部 Y-Z 截面，只检查沿 +X 的直线进出路径；不代表真实门洞、叉车转向或人工搬运一定可行。模块不重新计算摆放，不提供重量/承重或装柜安全结论。
+图形是包装长方体的示意图，不代表真实沙发曲面或包装细节。动画按 loading_order 生成的顺序逐件显示；该顺序按排优先、排内按 X 位置、同位置由低到高安排，不模拟重力下落、碰撞物理或真实叉车动作。门口通道约束假设门洞覆盖完整内部 Y-Z 截面，只检查沿 +X 的直线进出路径；不代表真实门洞、叉车转向或人工搬运一定可行。模块不重新计算摆放，不提供重量/承重或装柜安全结论。
 
 ## 7. 修改要求
 
