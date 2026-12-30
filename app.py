@@ -81,7 +81,7 @@ for index, code in enumerate(("D1", "D2", "D3")):
             f"每套 {code} 数量",
             min_value=0,
             max_value=100,
-            value=1 if code == "D1" else 0,
+            value={"D1": 2, "D2": 1, "D3": 1}[code],
             step=1,
             key=f"per_set_{code}",
         ))
@@ -90,7 +90,7 @@ total_sets = int(st.number_input(
     "总套数",
     min_value=1,
     max_value=10000,
-    value=1,
+    value=10,
     step=1,
 ))
 per_set_total = sum(per_set_quantities.values())
