@@ -65,6 +65,13 @@ def build_loading_order_csv(loading_order):
     return build_loading_order_dataframe(loading_order).to_csv(index=False).encode("utf-8-sig")
 
 
+def filter_placements_by_layer(placements, layer=None):
+    """按实际支撑层级筛选三维图数据；layer=None 表示显示全部。"""
+    if layer is None:
+        return list(placements)
+    return [item for item in placements if item.get("layer_index") == layer]
+
+
 def build_3d_figure(placements, container, title="三维装柜示意图", loading_order=None):
     """绘制摆放结果，并按 loading_order 在每件产品顶部标注安装顺序编号。"""
     fig = go.Figure()
@@ -188,8 +195,26 @@ def render_loading_results(placements, loading_order, container, container_index
         key=f"download_placements{container_suffix}",
     )
     st.subheader(f"货柜 {container_index} · 三维装柜图" if container_index is not None else "三维装柜图")
+    layer_state_key = f"loading_3d_layer_{container_index}" if container_index is not None else "loading_3d_layer"
+    selected_layer = st.session_state.get(layer_state_key)
+    st.caption("选择物理支撑层级查看；层号按实际支撑关系计算。")
+    layer_buttons = st.columns(4)
+    layer_options = [("全部", None), ("1层", 1), ("2层", 2), ("3层", 3)]
+    for column, (button_label, layer_value) in zip(layer_buttons, layer_options):
+        with column:
+            if st.button(
+                button_label,
+                key=f"{layer_state_key}_button_{'all' if layer_value is None else layer_value}",
+                type="primary" if selected_layer == layer_value else "secondary",
+                use_container_width=True,
+            ):
+                selected_layer = layer_value
+                st.session_state[layer_state_key] = layer_value
+
+    visible_placements = filter_placements_by_layer(placements, selected_layer)
+    view_title = "三维装柜图" if selected_layer is None else f"三维装柜图 · 仅显示第 {selected_layer} 层"
     st.plotly_chart(
-        build_3d_figure(placements, container, loading_order=loading_order),
+        build_3d_figure(visible_placements, container, title=view_title, loading_order=loading_order),
         use_container_width=True,
         key=f"loading_3d_{container_index}" if container_index is not None else "loading_3d",
     )
