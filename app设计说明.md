@@ -15,15 +15,15 @@ Streamlit 页面入口层，负责用户交互和模块协调。页面层不实�
 
 ## 3. 配置读取与校验
 
-通过脚本所在目录定位 JSON。当前页面要求 D1、D2、D3 均存在；每个 `dimensions_cm` 必须含三个大于 0 的数值。若读取或校验失败，页面显示错误并停止后续流程。若 `data_status=SIMULATED`，页面必须显示模拟数据警告。
+通过脚本所在目录定位 JSON。当前页面要求 D1、D2、D3 均存在；每个 dimensions_cm 必须含三个大于 0 的数值。若读取或校验失败，页面显示错误并停止后续流程。若 data_status=SIMULATED，页面必须显示模拟数据警告。
 
 ## 4. 需求展开
 
-每套数量分别记为 `per_set_quantities`。按总套数展开为逐件 items 列表，件数为每套各型号数量乘以总套数。每项包含 `sku`、唯一 `label` 和 `dimensions_cm`。若每套三种型号数量全为 0，禁止开始计算。
+每套数量分别记为 per_set_quantities。按总套数展开为逐件 items 列表，件数为每套各型号数量乘以总套数。每项包含 sku、唯一 label 和 dimensions_cm。若每套三种型号数量全为 0，禁止开始计算。
 
 ## 5. 计算结果会话状态
 
-计算按钮执行时，页面将完整计算结果及其展示所需元数据保存到 `st.session_state["loading_result"]`，至少包括 container_plans（每柜同时含 placements 和 loading_order）、container、container_name、total_sets、total_items、search_iterations、search_attempts、container_volume、selected_volume。计算失败时清除旧结果，避免继续展示过期方案。
+计算按钮执行时，页面将完整计算结果及其展示所需元数据保存到 st.session_state["loading_result"]，至少包括 container_plans（每柜同时含 placements 和 loading_order）、container、container_name、total_sets、total_items、search_iterations、search_attempts、container_volume、selected_volume。计算失败时清除旧结果，避免继续展示过期方案。
 
 结果展示必须放在计算按钮代码块之外，从 session_state 读取。这样 Streamlit 因动画按钮触发 rerun 时，计算结果仍然存在，不必重复计算。
 
@@ -31,14 +31,14 @@ Streamlit 页面入口层，负责用户交互和模块协调。页面层不实�
 
 ## 6. 调用关系
 
-1. 调用 `optimizer.find_multi_container_plan(items, container, allow_rotate, search_iterations, progress_callback)`；回调在每轮开始前显示“正在计算第 X/Y 次”，完成后更新进度条，并显示当前最佳柜数。
-2. 若返回 `None`，展示未能安排全部产品的提示，并清除之前的结果。
-3. optimizer 只返回空间摆放结果及汇总；随后调用 `loading_order.generate_loading_order(placements)`，生成单独的 `loading_order` 列表。保存结果时同时保存 placements 与 loading_order。每个 placement 除产品标识和 box 外，还包含 optimizer 根据坐标生成的 `layer_index`、`row_index`。
-4. 从会话状态读取结果，将每柜 placements、loading_order 和 container 逐柜传给 `presentation.render_loading_results`。
+1. 调用 optimizer.find_multi_container_plan(items, container, allow_rotate, search_iterations, progress_callback)；回调在每轮开始前显示“正在计算第 X/Y 次”，完成后更新进度条，并显示当前最佳柜数。
+2. 若返回 None，展示未能安排全部产品的提示，并清除之前的结果。
+3. optimizer 只返回空间摆放结果及汇总；随后调用 loading_order.generate_loading_order(placements)，生成单独的 loading_order 列表。保存结果时同时保存 placements 与 loading_order。每个 placement 除产品标识和 box 外，还包含 optimizer 根据坐标生成的 layer_index、row_index。
+4. 从会话状态读取结果，将每柜 placements、loading_order 和 container 逐柜传给 presentation.render_loading_results。
 
 ## 7. 页面输出
 
-展示总套数、每套组合、沙发总件数、实际搜索次数、所需货柜总数；逐柜展示件数、体积利用率、位置明细、CSV、完整三维装柜图和逐件装柜动画。结果摘要突出最低单柜利用率和平均单柜利用率。
+展示总套数、每套组合、沙发总件数、实际搜索次数、所需货柜总数；逐柜展示件数、体积利用率、位置明细表、位置明细 CSV、独立安装顺序 CSV、完整三维装柜图和逐件装柜动画。独立安装顺序 CSV 必须与动画使用完全相同的 loading_order，按安装顺序连续编号，便于用 Excel 审核先后次序。
 
 逐件动画由 presentation 模块管理：每柜独立进度，点击一次“装入下一件”只显示该柜下一件，点击“重新开始动画”回到空柜；不自动播放。动画只使用 loading_order，不触发 optimizer 或重新计算坐标。计算时在每轮开始前使用进度条显示“正在计算第 X/Y 次”，完成后推进进度，并显示当前最佳货柜数。动画按钮触发页面 rerun 后，app 必须仍从会话状态恢复计算结果。
 
