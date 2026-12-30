@@ -2,7 +2,7 @@
 import random
 from itertools import permutations
 
-from support_geometry import annotate_support_layers, rectangles_cover_footprint
+from support_geometry import annotate_support_layers, supporting_indices
 
 
 DEFAULT_WEIGHT_PRIORITIES = {"D1": 1.0, "D2": 2.0, "D3": 3.0}
@@ -32,20 +32,19 @@ def intersects(a, b):
     )
 
 
-def _is_fully_supported(candidate, placed, tolerance=1e-9):
-    """候选件底面必须被同一高度的一件或多件下层产品顶部完整覆盖。"""
+def _is_fully_supported(candidate, placed, tolerance=1e-9, overhang_cm=0.0):
+    """检查底面内缩悬挑距离后的核心区域是否有连续支撑。"""
     x, y, z, dx, dy, dz = candidate
     if abs(z) <= tolerance:
         return True
-    support_rectangles = []
-    for item in placed:
-        ox, oy, oz, odx, ody, odz = item["box"]
-        if abs((oz + odz) - z) <= tolerance:
-            support_rectangles.append((ox, oy, odx, ody))
-    return rectangles_cover_footprint(x, y, dx, dy, support_rectangles, tolerance)
+    candidate_index = len(placed)
+    support_items = list(placed) + [{"box": candidate}]
+    return bool(supporting_indices(
+        candidate_index, support_items, tolerance, overhang_cm
+    ))
 
 
-def _annotate_rows_and_layers(placements):
+def _annotate_rows_and_layers(placements, overhang_cm=0.0):
     """按 X/Y 起点生成排号、列号，并按真实支撑依赖计算物理层级。"""
     xs = sorted({round(item["box"][0], 6) for item in placements})
     ys = sorted({round(item["box"][1], 6) for item in placements})
@@ -54,7 +53,7 @@ def _annotate_rows_and_layers(placements):
     for item in placements:
         item["row_index"] = x_lookup[round(item["box"][0], 6)]
         item["column_index"] = y_lookup[round(item["box"][1], 6)]
-    placements[:] = annotate_support_layers(placements)
+    placements[:] = annotate_support_layers(placements, overhang_cm=overhang_cm)
     return placements
 
 
@@ -76,7 +75,7 @@ def has_clear_door_path(candidate, placed, container_length):
     return True
 
 
-def _find_position_for_item(item, placed, points, container, allow_rotate=True):
+def _find_position_for_item(item, placed, points, container, allow_rotate=True, overhang_cm=0.0):
     """只为一件产品寻找坐标，不重新摆放已放置产品。"""
     length, width, height = (float(v) for v in container)
     dims = tuple(float(v) for v in item["dimensions_cm"])
@@ -91,7 +90,7 @@ def _find_position_for_item(item, placed, points, container, allow_rotate=True):
                 continue
             if any(intersects(candidate, p["box"]) for p in placed):
                 continue
-            if not _is_fully_supported(candidate, placed):
+            if not _is_fully_supported(candidate, placed, overhang_cm=overhang_cm):
                 continue
 
             score = (z, y, x, -(dx * dy), dz)
@@ -130,19 +129,23 @@ def _add_placement(item, box, placed, points, container):
     points[:] = sorted(occupied_points)
 
 
-def pack_items(items, container, allow_rotate=True):
+def pack_items(items, container, allow_rotate=True, overhang_cm=0.0):
     """顺序摆放输入产品；每件只计算一次候选坐标，不反复重排已放置产品。"""
     if len(container) != 3 or min(float(v) for v in container) <= 0:
         raise ValueError("货柜尺寸必须是三个大于 0 的数字")
 
+    overhang_cm = float(overhang_cm)
+    if not __import__('math').isfinite(overhang_cm) or overhang_cm < 0:
+        raise ValueError('overhang_cm 必须是大于或等于 0 的有限数值')
+
     placed = []
     points = [(0.0, 0.0, 0.0)]
     for item in items:
-        box = _find_position_for_item(item, placed, points, container, allow_rotate)
+        box = _find_position_for_item(item, placed, points, container, allow_rotate, overhang_cm)
         if box is None:
             return None
         _add_placement(item, box, placed, points, container)
-    return _annotate_rows_and_layers(placed)
+    return _annotate_rows_and_layers(placed, overhang_cm)
 
 
 def _candidate_orders(items):
@@ -166,12 +169,12 @@ def _candidate_orders(items):
     return orders
 
 
-def find_loading_plan(items, container, allow_rotate=True):
+def find_loading_plan(items, container, allow_rotate=True, overhang_cm=0.0):
     """尝试多种候选排序，返回第一份完整单柜可行方案；不保证全局最优。"""
     if not items:
         return []
     for ordered_items in _candidate_orders(items):
-        result = pack_items(ordered_items, container, allow_rotate)
+        result = pack_items(ordered_items, container, allow_rotate, overhang_cm)
         if result is not None:
             return result
     return None
@@ -276,7 +279,7 @@ def _plan_score(plan):
         variance,
     )
 
-def _build_multi_container_candidate(ordered_items, container, allow_rotate):
+def _build_multi_container_candidate(ordered_items, container, allow_rotate, overhang_cm=0.0):
     """增量分柜：每件只尝试放入当前柜一次，不因新增产品而重算已放产品坐标。"""
     bins = []
     current_placements = []
@@ -284,16 +287,16 @@ def _build_multi_container_candidate(ordered_items, container, allow_rotate):
 
     for item in ordered_items:
         box = _find_position_for_item(
-            item, current_placements, current_points, container, allow_rotate
+            item, current_placements, current_points, container, allow_rotate, overhang_cm
         )
         if box is None:
             if not current_placements:
                 return None
-            bins.append(_annotate_rows_and_layers(current_placements))
+            bins.append(_annotate_rows_and_layers(current_placements, overhang_cm))
             current_placements = []
             current_points = [(0.0, 0.0, 0.0)]
             box = _find_position_for_item(
-                item, current_placements, current_points, container, allow_rotate
+                item, current_placements, current_points, container, allow_rotate, overhang_cm
             )
             if box is None:
                 return None
@@ -315,11 +318,14 @@ def _build_multi_container_candidate(ordered_items, container, allow_rotate):
 
 def find_multi_container_plan(
     items, container, allow_rotate=True, search_iterations=30, random_seed=42,
-    progress_callback=None,
+    progress_callback=None, overhang_cm=0.0,
 ):
     """多起点增量搜索多柜摆放方案，并报告每轮进度。"""
     if not isinstance(search_iterations, int) or isinstance(search_iterations, bool) or search_iterations <= 0:
         raise ValueError("search_iterations 必须是大于 0 的整数")
+    overhang_cm = float(overhang_cm)
+    if not __import__('math').isfinite(overhang_cm) or overhang_cm < 0:
+        raise ValueError("overhang_cm 必须是大于或等于 0 的有限数值")
     if not items:
         if progress_callback:
             progress_callback({
@@ -353,7 +359,7 @@ def find_multi_container_plan(
         if signature not in seen_orders:
             seen_orders.add(signature)
             candidate = _build_multi_container_candidate(
-                ordered_items, container, allow_rotate
+                ordered_items, container, allow_rotate, overhang_cm
             )
             if candidate is not None:
                 score = _plan_score(candidate)
