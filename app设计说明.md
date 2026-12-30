@@ -23,7 +23,7 @@ Streamlit 页面入口层，负责用户交互和模块协调。页面层不实�
 
 ## 5. 计算结果会话状态
 
-计算按钮执行时，页面将完整计算结果及其展示所需元数据保存到 `st.session_state["loading_result"]`，至少包括 container_plans、container、container_name、total_sets、total_items、search_iterations、container_volume、selected_volume。计算失败时清除旧结果，避免继续展示过期方案。
+计算按钮执行时，页面将完整计算结果及其展示所需元数据保存到 `st.session_state["loading_result"]`，至少包括 container_plans（每柜同时含 placements 和 loading_order）、container、container_name、total_sets、total_items、search_iterations、search_attempts、container_volume、selected_volume。计算失败时清除旧结果，避免继续展示过期方案。
 
 结果展示必须放在计算按钮代码块之外，从 session_state 读取。这样 Streamlit 因动画按钮触发 rerun 时，计算结果仍然存在，不必重复计算。
 
@@ -38,9 +38,9 @@ Streamlit 页面入口层，负责用户交互和模块协调。页面层不实�
 
 ## 7. 页面输出
 
-展示总套数、每套组合、沙发总件数、搜索轮数、所需货柜总数；逐柜展示件数、体积利用率、位置明细、CSV、完整三维装柜图和逐件装柜动画。结果摘要突出最低单柜利用率和平均单柜利用率。
+展示总套数、每套组合、沙发总件数、实际搜索次数、所需货柜总数；逐柜展示件数、体积利用率、位置明细、CSV、完整三维装柜图和逐件装柜动画。结果摘要突出最低单柜利用率和平均单柜利用率。
 
-逐件动画由 presentation 模块管理：每柜独立进度，点击一次“装入下一件”只显示该柜下一件，点击“重新开始动画”回到空柜；不自动播放。动画只使用 loading_order，不触发 optimizer 或重新计算坐标。动画按钮触发页面 rerun 后，app 必须仍从会话状态恢复计算结果。
+逐件动画由 presentation 模块管理：每柜独立进度，点击一次“装入下一件”只显示该柜下一件，点击“重新开始动画”回到空柜；不自动播放。动画只使用 loading_order，不触发 optimizer 或重新计算坐标。计算时使用进度条显示“正在计算第 X/Y 次”，并显示当前最佳货柜数。动画按钮触发页面 rerun 后，app 必须仍从会话状态恢复计算结果。
 
 ## 8. 当前边界
 
