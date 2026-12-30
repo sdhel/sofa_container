@@ -67,7 +67,7 @@ class LoadingOrderTableTests(unittest.TestCase):
             placement("靠门上层", 1, 2, (100, 0, 50, 50, 50, 50)),
         ]
         csv_bytes = build_loading_order_csv(loading_order)
-        self.assertTrue(csv_bytes.startswith(b"\\xef\\xbb\\xbf"))
+        self.assertTrue(csv_bytes.startswith(b"\xef\xbb\xbf"))
         rows = list(csv.DictReader(io.StringIO(csv_bytes.decode("utf-8-sig"))))
         self.assertEqual([row["产品"] for row in rows], ["里侧底层", "靠门上层"])
         self.assertEqual([row["安装顺序"] for row in rows], ["1", "2"])
@@ -77,7 +77,7 @@ class LoadingOrderTableTests(unittest.TestCase):
             placement("沙发D1", 2, 1, (10, 20, 0, 50, 60, 70)),
         ]
         csv_bytes = build_placement_csv(placements)
-        self.assertTrue(csv_bytes.startswith(b"\\xef\\xbb\\xbf"))
+        self.assertTrue(csv_bytes.startswith(b"\xef\xbb\xbf"))
         rows = list(csv.DictReader(io.StringIO(csv_bytes.decode("utf-8-sig"))))
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["产品"], "沙发D1")
