@@ -15,8 +15,9 @@ def build_placement_dataframe(placements, loading_order=None):
         rows.append({
             "安装顺序": order_lookup.get(item["label"], ""),
             "产品": item["label"],
-            "层号": item.get("layer_index", ""),
-            "排号": item.get("row_index", ""),
+            "排 X": item.get("row_index", ""),
+            "列 Y": item.get("column_index", ""),
+            "层 Z": item.get("layer_index", ""),
             "X位置(cm)": round(x, 1),
             "Y位置(cm)": round(y, 1),
             "Z位置(cm)": round(z, 1),
@@ -36,7 +37,7 @@ def build_placement_csv(placements, loading_order=None):
 def build_loading_order_dataframe(loading_order):
     """严格按传入的 loading_order 顺序生成独立安装顺序表。"""
     columns = [
-        "安装顺序", "产品", "排号", "层号",
+        "安装顺序", "产品", "排 X", "列 Y", "层 Z",
         "X位置(cm)", "Y位置(cm)", "Z位置(cm)",
         "摆放长度(cm)", "摆放宽度(cm)", "摆放高度(cm)",
     ]
@@ -46,8 +47,9 @@ def build_loading_order_dataframe(loading_order):
         rows.append({
             "安装顺序": order_number,
             "产品": item["label"],
-            "排号": item.get("row_index", ""),
-            "层号": item.get("layer_index", ""),
+            "排 X": item.get("row_index", ""),
+            "列 Y": item.get("column_index", ""),
+            "层 Z": item.get("layer_index", ""),
             "X位置(cm)": round(x, 1),
             "Y位置(cm)": round(y, 1),
             "Z位置(cm)": round(z, 1),
@@ -82,7 +84,7 @@ def build_3d_figure(placements, container, title="三维装柜示意图"):
             color=COLORS.get(item["sku"], "#888888"),
             opacity=0.68,
             name=item["label"],
-            hovertext=f"{item['label']} · 层{item.get('layer_index', '?')} 排{item.get('row_index', '?')} · {dx:g}×{dy:g}×{dz:g} cm",
+            hovertext=f"{item['label']} · 排X{item.get('row_index', '?')} 列Y{item.get('column_index', '?')} 层Z{item.get('layer_index', '?')} · {dx:g}×{dy:g}×{dz:g} cm",
             hoverinfo="text",
         ))
 
@@ -121,7 +123,7 @@ def render_loading_animation(loading_order, container, container_index=None):
     st.session_state[state_key] = progress
 
     st.subheader("逐件装柜动画")
-    st.caption("动画按安装顺序显示：先完成第一排，再处理下一排；同一排按 X 位置由里向外，同一位置由底层向上层。")
+    st.caption("动画按支撑依赖安排：先安装支撑平台，再安装上层；在可安装产品中按 X 排、Z 层、Y 列排序。")
     button_col, reset_col = st.columns(2)
     with button_col:
         if st.button(
