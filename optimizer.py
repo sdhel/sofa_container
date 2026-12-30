@@ -71,11 +71,13 @@ def _annotate_rows_and_layers(placements):
             item for item in placements
             if round(item["box"][2], 6) == layer_z
         ]
-        row_positions = sorted({round(item["box"][1], 6) for item in layer_items})
-        row_lookup = {position: index for index, position in enumerate(row_positions, start=1)}
         for item in layer_items:
             item["layer_index"] = layer_index
-            item["row_index"] = row_lookup[round(item["box"][1], 6)]
+    # 排号跨所有层统一识别，保证同一物理排的上下层使用相同排号。
+    row_positions = sorted({round(item["box"][1], 6) for item in placements})
+    row_lookup = {position: index for index, position in enumerate(row_positions, start=1)}
+    for item in placements:
+        item["row_index"] = row_lookup[round(item["box"][1], 6)]
     return placements
 
 
@@ -97,72 +99,73 @@ def has_clear_door_path(candidate, placed, container_length):
     return True
 
 
-def pack_items(items, container, allow_rotate=True):
-    """动态选择下一件产品：优先使用当前最高的完整支撑平台。
-
-    每一步扫描所有尚未装入的产品，因此某件暂时无法放到上层时，
-    可以先跳过它，选择另一件能够使用上层平台的产品。
-    """
+def _find_position_for_item(item, placed, points, container, allow_rotate=True):
+    """只为一件产品寻找坐标，不重新摆放已放置产品。"""
     length, width, height = (float(v) for v in container)
-    if min(length, width, height) <= 0:
-        raise ValueError("货柜尺寸必须大于 0")
+    dims = tuple(float(v) for v in item["dimensions_cm"])
+    if len(dims) != 3 or min(dims) <= 0:
+        raise ValueError(f"{item.get('sku', '产品')} 尺寸必须是三个大于 0 的数字")
+
+    best = None
+    for x, y, z in sorted(set(points), key=lambda p: (p[2], p[1], p[0])):
+        for dx, dy, dz in get_orientations(dims, allow_rotate):
+            candidate = (x, y, z, dx, dy, dz)
+            if x + dx > length or y + dy > width or z + dz > height:
+                continue
+            if any(intersects(candidate, p["box"]) for p in placed):
+                continue
+            if not _is_fully_supported(candidate, placed):
+                continue
+
+            score = (z, y, x, -(dx * dy), dz)
+            if best is None or score < best[0]:
+                best = (score, candidate)
+
+    return best[1] if best else None
+
+
+def _add_placement(item, box, placed, points, container):
+    dims = tuple(float(v) for v in item["dimensions_cm"])
+    placement = {
+        "sku": item["sku"],
+        "label": item["label"],
+        "box": box,
+        "original_dimensions_cm": dims,
+    }
+    placed.append(placement)
+
+    length, width, height = (float(v) for v in container)
+    x, y, z, dx, dy, dz = box
+    for point in ((x + dx, y, z), (x, y + dy, z), (x, y, z + dz)):
+        if point[0] <= length and point[1] <= width and point[2] <= height:
+            points.append(point)
+
+    occupied_points = set()
+    for point in points:
+        if not any(
+            b["box"][0] <= point[0] < b["box"][0] + b["box"][3]
+            and b["box"][1] <= point[1] < b["box"][1] + b["box"][4]
+            and b["box"][2] <= point[2] < b["box"][2] + b["box"][5]
+            for b in placed
+        ):
+            occupied_points.add(point)
+    points[:] = sorted(occupied_points)
+
+
+def pack_items(items, container, allow_rotate=True):
+    """顺序摆放输入产品；每件只计算一次候选坐标，不反复重排已放置产品。"""
+    if len(container) != 3 or min(float(v) for v in container) <= 0:
+        raise ValueError("货柜尺寸必须是三个大于 0 的数字")
 
     placed = []
-    remaining = list(items)
     points = [(0.0, 0.0, 0.0)]
-
-    while remaining:
-        best = None
-        for item_index, item in enumerate(remaining):
-            dims = tuple(float(v) for v in item["dimensions_cm"])
-            if len(dims) != 3 or min(dims) <= 0:
-                raise ValueError(f"{item.get('sku', '产品')} 尺寸必须是三个大于 0 的数字")
-
-            for x, y, z in sorted(set(points), key=lambda p: (-p[2], p[1], p[0])):
-                for dx, dy, dz in get_orientations(dims, allow_rotate):
-                    candidate = (x, y, z, dx, dy, dz)
-                    if x + dx > length or y + dy > width or z + dz > height:
-                        continue
-                    if any(intersects(candidate, p["box"]) for p in placed):
-                        continue
-                    if not _is_fully_supported(candidate, placed):
-                        continue
-                    if not has_clear_door_path(candidate, placed, length):
-                        continue
-
-                    # 首先优先较高平台；同一高度按原输入顺序和位置评分。
-                    score = (-z, item_index, y, x, -(dx * dy), dz)
-                    if best is None or score < best[0]:
-                        best = (score, item_index, item, candidate)
-
-        if best is None:
+    for item in items:
+        box = _find_position_for_item(item, placed, points, container, allow_rotate)
+        if box is None:
             return None
-
-        _, selected_index, item, box = best
-        dims = tuple(float(v) for v in item["dimensions_cm"])
-        placed.append({
-            "sku": item["sku"],
-            "label": item["label"],
-            "box": box,
-            "original_dimensions_cm": dims,
-        })
-        remaining.pop(selected_index)
-
-        x, y, z, dx, dy, dz = box
-        for point in ((x + dx, y, z), (x, y + dy, z), (x, y, z + dz)):
-            if point[0] <= length and point[1] <= width and point[2] <= height:
-                points.append(point)
-
-        points = [
-            p for p in set(points)
-            if not any(
-                b["box"][0] <= p[0] < b["box"][0] + b["box"][3]
-                and b["box"][1] <= p[1] < b["box"][1] + b["box"][4]
-                and b["box"][2] <= p[2] < b["box"][2] + b["box"][5]
-                for b in placed
-            )
-        ]
+        _add_placement(item, box, placed, points, container)
     return _annotate_rows_and_layers(placed)
+
 
 def _candidate_orders(items):
     sorters = (
@@ -206,29 +209,31 @@ def _plan_score(plan):
 
 
 def _build_multi_container_candidate(ordered_items, container, allow_rotate):
-    """按一个给定顺序贪心分柜；每个柜内的摆放位置由 pack_items 重新计算。"""
+    """增量分柜：每件只尝试放入当前柜一次，不因新增产品而重算已放产品坐标。"""
     bins = []
-    current_items = []
     current_placements = []
+    current_points = [(0.0, 0.0, 0.0)]
 
     for item in ordered_items:
-        trial_placements = pack_items(current_items + [item], container, allow_rotate)
-        if trial_placements is not None:
-            current_items.append(item)
-            current_placements = trial_placements
-            continue
+        box = _find_position_for_item(
+            item, current_placements, current_points, container, allow_rotate
+        )
+        if box is None:
+            if not current_placements:
+                return None
+            bins.append(_annotate_rows_and_layers(current_placements))
+            current_placements = []
+            current_points = [(0.0, 0.0, 0.0)]
+            box = _find_position_for_item(
+                item, current_placements, current_points, container, allow_rotate
+            )
+            if box is None:
+                return None
 
-        if not current_items:
-            return None
+        _add_placement(item, box, current_placements, current_points, container)
 
-        bins.append(current_placements)
-        current_items = [item]
-        current_placements = pack_items(current_items, container, allow_rotate)
-        if current_placements is None:
-            return None
-
-    if current_items:
-        bins.append(current_placements)
+    if current_placements:
+        bins.append(_annotate_rows_and_layers(current_placements))
 
     return [
         {
@@ -241,51 +246,65 @@ def _build_multi_container_candidate(ordered_items, container, allow_rotate):
 
 
 def find_multi_container_plan(
-    items, container, allow_rotate=True, search_iterations=30, random_seed=42
+    items, container, allow_rotate=True, search_iterations=30, random_seed=42,
+    progress_callback=None,
 ):
-    """多起点搜索多柜装载方案。
-
-    先尝试确定性排序，再额外执行 search_iterations 轮随机排序。
-    目标顺序：货柜数量最少、最低单柜体积利用率最高、各柜利用率方差最小。
-    同一输入及相同 random_seed 会得到可复现结果，但不保证全局最优。
-    """
+    """多起点增量搜索多柜摆放方案，并报告每轮进度。"""
     if not isinstance(search_iterations, int) or isinstance(search_iterations, bool) or search_iterations <= 0:
         raise ValueError("search_iterations 必须是大于 0 的整数")
     if not items:
+        if progress_callback:
+            progress_callback({
+                "current": 0, "total": 0, "phase": "complete",
+                "best_container_count": 0,
+            })
         return []
 
+    deterministic_orders = _candidate_orders(items)
+    total_attempts = len(deterministic_orders) + search_iterations
+    current_attempt = 0
     best_plan = None
     best_score = None
     seen_orders = set()
 
-    def evaluate_order(ordered_items):
-        nonlocal best_plan, best_score
+    def evaluate_order(ordered_items, phase):
+        nonlocal best_plan, best_score, current_attempt
+        current_attempt += 1
         signature = tuple(item["label"] for item in ordered_items)
-        if signature in seen_orders:
-            return
-        seen_orders.add(signature)
+        if signature not in seen_orders:
+            seen_orders.add(signature)
+            candidate = _build_multi_container_candidate(
+                ordered_items, container, allow_rotate
+            )
+            if candidate is not None:
+                score = _plan_score(candidate)
+                if best_score is None or score < best_score:
+                    best_plan = candidate
+                    best_score = score
 
-        candidate = _build_multi_container_candidate(
-            ordered_items, container, allow_rotate
-        )
-        if candidate is None:
-            return
-        score = _plan_score(candidate)
-        if best_score is None or score < best_score:
-            best_plan = candidate
-            best_score = score
+        if progress_callback:
+            progress_callback({
+                "current": current_attempt,
+                "total": total_attempts,
+                "phase": phase,
+                "best_container_count": len(best_plan) if best_plan is not None else None,
+            })
 
-    # 先保留原有确定性策略，保证随机搜索不会丢失此前找到的基线方案。
-    for ordered_items in _candidate_orders(items):
-        evaluate_order(ordered_items)
+    for ordered_items in deterministic_orders:
+        evaluate_order(ordered_items, "deterministic")
 
-    # 多轮随机重排，探索固定排序策略之外的装柜组合。
     rng = random.Random(random_seed)
     for _ in range(search_iterations):
         ordered_items = list(items)
         rng.shuffle(ordered_items)
-        evaluate_order(ordered_items)
+        evaluate_order(ordered_items, "random")
 
+    if progress_callback:
+        progress_callback({
+            "current": total_attempts, "total": total_attempts,
+            "phase": "complete",
+            "best_container_count": len(best_plan) if best_plan is not None else None,
+        })
     return best_plan
 
 
