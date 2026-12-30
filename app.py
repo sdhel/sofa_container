@@ -59,6 +59,10 @@ with st.sidebar:
         container = default_dimensions
 
     allow_rotate = st.checkbox("允许包装件六面旋转", value=True)
+    search_iterations = st.slider(
+        "多轮搜索次数", min_value=10, max_value=100, value=30, step=10,
+        help="程序会尝试不同的沙发装柜顺序。次数越多，通常越有机会找到更均衡的方案，但计算时间也会增加。",
+    )
     st.caption("货柜尺寸为参考值，装柜前请核对实际箱体和门洞尺寸。")
 
 st.subheader("每套沙发组合")
@@ -117,15 +121,25 @@ if st.button("计算所需货柜及摆放方案", type="primary", disabled=(per_
     volume_columns[1].metric("全部沙发包装总体积", f"{selected_volume:,.0f} cm³")
 
     with st.spinner("正在计算货柜分配及每柜三维摆放位置…"):
-        container_plans = find_multi_container_plan(selected_items, container, allow_rotate)
+        container_plans = find_multi_container_plan(
+            selected_items, container, allow_rotate, search_iterations=search_iterations
+        )
 
     if container_plans is None:
         st.error("当前算法未能将全部沙发安排到货柜。")
         st.info("可尝试更大货柜或允许旋转。启发式算法未找到方案，不代表数学上绝对装不下。")
     else:
         total_containers = len(container_plans)
+        utilizations = [plan["summary"]["volume_utilization"] for plan in container_plans]
+        average_utilization = sum(utilizations) / len(utilizations) if utilizations else 0
+        lowest_utilization = min(utilizations) if utilizations else 0
         st.success(f"计算完成：共 {total_sets} 套、{total_items} 件沙发，估算需要 {total_containers} 个 {container_name} 货柜。")
-        st.metric("所需货柜总数", total_containers)
+        result_columns = st.columns(4)
+        result_columns[0].metric("所需货柜总数", total_containers)
+        result_columns[1].metric("搜索轮数", search_iterations)
+        result_columns[2].metric("最低单柜利用率", f"{lowest_utilization:.1%}")
+        result_columns[3].metric("平均单柜利用率", f"{average_utilization:.1%}")
+        st.caption("当前展示的是多轮搜索找到的较优方案：优先减少货柜数量，其次提高最低单柜利用率，并尽量让各柜装载更均衡；不保证数学意义上的全局最优。")
 
         for plan in container_plans:
             index = plan["container_index"]
