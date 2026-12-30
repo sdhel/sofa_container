@@ -6,6 +6,8 @@ from optimizer import (
     find_multi_container_plan,
     get_orientations,
     intersects,
+    has_clear_door_path,
+    pack_items,
 )
 
 
@@ -109,6 +111,34 @@ class OptimizerTests(unittest.TestCase):
             {"summary": {"volume_utilization": 0.3}},
         ]
         self.assertLess(_plan_score(balanced), _plan_score(unbalanced))
+
+
+    def test_door_path_rejects_box_behind_existing_box_in_same_yz_lane(self):
+        # Door is at X=200; the candidate's exit path is blocked by an existing box.
+        candidate = (0, 0, 0, 50, 50, 50)
+        placed = [{"box": (50, 0, 0, 50, 50, 50)}]
+        self.assertFalse(has_clear_door_path(candidate, placed, 200))
+
+    def test_door_path_allows_box_in_front_of_existing_box(self):
+        candidate = (100, 0, 0, 50, 50, 50)
+        placed = [{"box": (0, 0, 0, 50, 50, 50)}]
+        self.assertTrue(has_clear_door_path(candidate, placed, 200))
+
+    def test_pack_items_keeps_reverse_unloading_path_clear(self):
+        items = [
+            {"sku": "D1", "label": "D1 #1", "dimensions_cm": [50, 50, 50]},
+            {"sku": "D1", "label": "D1 #2", "dimensions_cm": [50, 50, 50]},
+            {"sku": "D1", "label": "D1 #3", "dimensions_cm": [50, 50, 50]},
+        ]
+        placements = pack_items(items, (200, 50, 50), False)
+        self.assertIsNotNone(placements)
+        for index in range(len(placements) - 1, -1, -1):
+            current = placements[index]["box"]
+            earlier = placements[:index]
+            self.assertTrue(
+                has_clear_door_path(current, earlier, 200),
+                msg=f"{placements[index]['label']} 的卸货通道被阻挡",
+            )
 
     def test_search_iterations_must_be_positive_integer(self):
         items = [
