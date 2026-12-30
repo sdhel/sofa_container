@@ -1,4 +1,5 @@
 """纯 Python 三维装箱计算模块，不依赖 Streamlit、Pandas 或 Plotly。"""
+import random
 from itertools import permutations
 
 
@@ -95,7 +96,7 @@ def _candidate_orders(items):
 
 
 def find_loading_plan(items, container, allow_rotate=True):
-    """尝试多种摆放顺序，返回第一份完整可行方案；不保证全局最优。"""
+    """尝试多种候选排序，返回第一份完整单柜可行方案；不保证全局最优。"""
     if not items:
         return []
     for ordered_items in _candidate_orders(items):
@@ -105,54 +106,96 @@ def find_loading_plan(items, container, allow_rotate=True):
     return None
 
 
-def find_multi_container_plan(items, container, allow_rotate=True):
-    """将全部产品分配到多个相同货柜，返回柜数较少的启发式可行方案。
+def _plan_score(plan):
+    """分数越小越好：先减少柜数，再提高最低利用率，最后均衡各柜利用率。"""
+    if not plan:
+        return (0, 0.0, 0.0)
+    utilizations = [entry["summary"]["volume_utilization"] for entry in plan]
+    average = sum(utilizations) / len(utilizations)
+    variance = sum((value - average) ** 2 for value in utilizations) / len(utilizations)
+    return (len(plan), -min(utilizations), variance)
 
-    每种候选排序均采用逐件装柜策略；当前柜无法容纳下一件时开启新柜。
-    返回 [{"container_index": 1, "placements": [...], "summary": {...}}, ...]。
+
+def _build_multi_container_candidate(ordered_items, container, allow_rotate):
+    """按一个给定顺序贪心分柜；每个柜内的摆放位置由 pack_items 重新计算。"""
+    bins = []
+    current_items = []
+    current_placements = []
+
+    for item in ordered_items:
+        trial_placements = pack_items(current_items + [item], container, allow_rotate)
+        if trial_placements is not None:
+            current_items.append(item)
+            current_placements = trial_placements
+            continue
+
+        if not current_items:
+            return None
+
+        bins.append(current_placements)
+        current_items = [item]
+        current_placements = pack_items(current_items, container, allow_rotate)
+        if current_placements is None:
+            return None
+
+    if current_items:
+        bins.append(current_placements)
+
+    return [
+        {
+            "container_index": index,
+            "placements": placements,
+            "summary": summarize_plan(placements, container),
+        }
+        for index, placements in enumerate(bins, start=1)
+    ]
+
+
+def find_multi_container_plan(
+    items, container, allow_rotate=True, search_iterations=30, random_seed=42
+):
+    """多起点搜索多柜装载方案。
+
+    先尝试确定性排序，再额外执行 search_iterations 轮随机排序。
+    目标顺序：货柜数量最少、最低单柜体积利用率最高、各柜利用率方差最小。
+    同一输入及相同 random_seed 会得到可复现结果，但不保证全局最优。
     """
+    if not isinstance(search_iterations, int) or isinstance(search_iterations, bool) or search_iterations <= 0:
+        raise ValueError("search_iterations 必须是大于 0 的整数")
     if not items:
         return []
 
     best_plan = None
+    best_score = None
+    seen_orders = set()
+
+    def evaluate_order(ordered_items):
+        nonlocal best_plan, best_score
+        signature = tuple(item["label"] for item in ordered_items)
+        if signature in seen_orders:
+            return
+        seen_orders.add(signature)
+
+        candidate = _build_multi_container_candidate(
+            ordered_items, container, allow_rotate
+        )
+        if candidate is None:
+            return
+        score = _plan_score(candidate)
+        if best_score is None or score < best_score:
+            best_plan = candidate
+            best_score = score
+
+    # 先保留原有确定性策略，保证随机搜索不会丢失此前找到的基线方案。
     for ordered_items in _candidate_orders(items):
-        bins = []
-        current_items = []
-        current_placements = []
+        evaluate_order(ordered_items)
 
-        for item in ordered_items:
-            trial_items = current_items + [item]
-            trial_placements = find_loading_plan(trial_items, container, allow_rotate)
-            if trial_placements is not None:
-                current_items = trial_items
-                current_placements = trial_placements
-                continue
-
-            if not current_items:
-                current_placements = None
-                break
-
-            bins.append(current_placements)
-            current_items = [item]
-            current_placements = find_loading_plan(current_items, container, allow_rotate)
-            if current_placements is None:
-                break
-
-        if current_placements is None:
-            continue
-        if current_items:
-            bins.append(current_placements)
-
-        candidate_plan = [
-            {
-                "container_index": index,
-                "placements": placements,
-                "summary": summarize_plan(placements, container),
-            }
-            for index, placements in enumerate(bins, start=1)
-        ]
-        if best_plan is None or len(candidate_plan) < len(best_plan):
-            best_plan = candidate_plan
+    # 多轮随机重排，探索固定排序策略之外的装柜组合。
+    rng = random.Random(random_seed)
+    for _ in range(search_iterations):
+        ordered_items = list(items)
+        rng.shuffle(ordered_items)
+        evaluate_order(ordered_items)
 
     return best_plan
 
