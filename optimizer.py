@@ -1,5 +1,6 @@
 """纯 Python 三维长方体装箱计算模块，不依赖 Streamlit、Pandas 或 Plotly。"""
 import random
+from math import isfinite
 from itertools import permutations
 
 from support_geometry import annotate_support_layers, supporting_indices
@@ -135,7 +136,7 @@ def pack_items(items, container, allow_rotate=True, overhang_cm=0.0):
         raise ValueError("货柜尺寸必须是三个大于 0 的数字")
 
     overhang_cm = float(overhang_cm)
-    if not __import__('math').isfinite(overhang_cm) or overhang_cm < 0:
+    if not isfinite(overhang_cm) or overhang_cm < 0:
         raise ValueError('overhang_cm 必须是大于或等于 0 的有限数值')
 
     placed = []
@@ -304,7 +305,7 @@ def _build_multi_container_candidate(ordered_items, container, allow_rotate, ove
         _add_placement(item, box, current_placements, current_points, container)
 
     if current_placements:
-        bins.append(_annotate_rows_and_layers(current_placements))
+        bins.append(_annotate_rows_and_layers(current_placements, overhang_cm))
 
     return [
         {
