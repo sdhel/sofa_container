@@ -123,7 +123,7 @@ def render_loading_animation(loading_order, container, container_index=None):
     st.session_state[state_key] = progress
 
     st.subheader("逐件装柜动画")
-    st.caption("动画按支撑依赖安排：先安装支撑平台，再安装上层；在可安装产品中按 X 排、Z 层、Y 列排序。")
+    st.caption("动画按支撑依赖安排：先安装支撑平台，再安装上层；在可安装产品中按 X 排、实际支撑层级、Y 列排序。")
     button_col, reset_col = st.columns(2)
     with button_col:
         if st.button(
