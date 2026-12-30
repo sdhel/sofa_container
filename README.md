@@ -21,25 +21,37 @@ streamlit run app.py
 
 ## 项目结构
 
-详细的项目总体设计、模块设计和强制开发规范统一保存在 `Doc/` 目录。后续所有代码改动必须遵循“先更新设计说明，再修改程序”的流程。
-
+项目级说明放在 `Doc/`；每个程序/配置/测试文件的设计说明必须放在对应文件的同一目录，文件名采用“文件名+设计说明.md”。
 
 ```text
 sofa_container/
-├── app.py                 # 网页入口：输入、交互、模块调用
-├── optimizer.py           # 计算模块：三维装箱、旋转、碰撞检测
-├── presentation.py        # 展示模块：3D 图、位置表格、CSV 导出
-├── sofa_dimensions.json   # 产品数据：D1 / D2 / D3 包装尺寸
+├── app.py
+├── app设计说明.md
+├── optimizer.py
+├── optimizer设计说明.md
+├── presentation.py
+├── presentation设计说明.md
+├── sofa_dimensions.json
+├── sofa_dimensions设计说明.md
 ├── requirements.txt
-├── Doc/                    # 总体设计、模块设计和开发规范
-└── README.md
+├── README.md
+├── Doc/
+│   ├── 项目总体说明.md
+│   └── 开发变更规范.md
+└── tests/
+    ├── test_optimizer.py
+    └── test_optimizer设计说明.md
 ```
+
+## 强制开发流程
+
+**任何程序改动必须先更新对应设计说明，再修改程序。** 如果涉及模块接口、架构、数据结构或跨模块行为，必须先更新所有受影响模块的设计说明及 `Doc/项目总体说明.md`。修改完成后运行测试，并核对设计文档与最终代码一致。详细流程见 `Doc/开发变更规范.md`。
 
 ## 沙发尺寸配置
 
 尺寸独立保存在 `sofa_dimensions.json`。字段 `dimensions_cm` 按 [长度, 宽度, 高度] 填写，单位为 cm。
 
-**注意：仓库当前尺寸是模拟数据，不是工厂实测数据。** 页面会显示模拟数据提醒。正式使用前，请将三个型号的尺寸替换为实际包装外尺寸，并将 `data_status` 改为 `ACTUAL`。
+**注意：仓库当前尺寸是模拟数据，不是工厂实测数据。** 页面会显示模拟数据提醒。正式使用前，请将三个型号的尺寸替换为实际包装外尺寸，并将 `data_status` 改为 `ACTUAL`。字段规范见同目录的 `sofa_dimensions设计说明.md`。
 
 ## 当前功能
 
@@ -52,9 +64,9 @@ sofa_container/
 
 ## 模块扩展原则
 
-- 增加产品型号：扩展 JSON 配置及页面型号列表，不需要重写装箱核心算法。
-- 更换计算算法：在 `optimizer.py` 中增加算法实现，保持输入输出结构即可。
-- 更换展示方式：在 `presentation.py` 中增加新的图表或报告输出，不影响计算模块。
+- 增加产品型号：按开发规范先更新 JSON 设计说明、app 设计说明和总体说明，再更新配置及页面逻辑。
+- 更换装柜算法：先更新 `optimizer设计说明.md`，再修改 `optimizer.py`。
+- 更换展示方式：先更新 `presentation设计说明.md`，再修改 `presentation.py`。
 - 后续可将不同算法做成可选策略，或增加重量、堆叠、门洞和装卸约束。
 
 ## 算法和使用限制
