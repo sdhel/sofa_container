@@ -1,4 +1,4 @@
-"""装柜结果展示模块：表格、CSV、Plotly 3D 图和逐件装柜动画。"""
+"""装柜结果展示模块：位置表、Plotly 3D 图、安装顺序表和逐件装柜动画。"""
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -149,26 +149,15 @@ def render_loading_results(placements, loading_order, container, container_index
     title = f"货柜 {container_index} · 装柜位置明细" if container_index is not None else "装柜位置明细"
     st.subheader(title)
     st.dataframe(dataframe, use_container_width=True, hide_index=True)
-    suffix = f"_{container_index}" if container_index is not None else ""
-    st.download_button(
-        "下载本柜 CSV 装柜明细",
-        dataframe.to_csv(index=False).encode("utf-8-sig"),
-        f"sofa_loading_plan{suffix}.csv",
-        "text/csv",
-        key=f"download_loading_plan{suffix}",
-    )
-    loading_order_dataframe = build_loading_order_dataframe(loading_order)
-    st.download_button(
-        "下载本柜 CSV 安装顺序",
-        loading_order_dataframe.to_csv(index=False).encode("utf-8-sig"),
-        f"sofa_loading_order{suffix}.csv",
-        "text/csv",
-        key=f"download_loading_order{suffix}",
-    )
     st.subheader(f"货柜 {container_index} · 三维装柜图" if container_index is not None else "三维装柜图")
     st.plotly_chart(
         build_3d_figure(placements, container),
         use_container_width=True,
         key=f"loading_3d_{container_index}" if container_index is not None else "loading_3d",
     )
+
+    st.subheader(f"货柜 {container_index} · 安装顺序表" if container_index is not None else "安装顺序表")
+    loading_order_dataframe = build_loading_order_dataframe(loading_order)
+    st.dataframe(loading_order_dataframe, use_container_width=True, hide_index=True)
+
     render_loading_animation(loading_order, container, container_index)
