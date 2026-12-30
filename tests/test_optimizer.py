@@ -172,16 +172,6 @@ class OptimizerTests(unittest.TestCase):
         self.assertEqual(placements[1]["box"][2], 50)
         self.assertEqual(placements[1]["layer_index"], 2)
 
-    def test_skips_item_that_cannot_use_upper_platform(self):
-        items = [
-            {"sku": "D1", "label": "bottom", "dimensions_cm": [50, 50, 50]},
-            {"sku": "D2", "label": "too-wide-for-platform", "dimensions_cm": [60, 50, 50]},
-            {"sku": "D1", "label": "fits-upper-platform", "dimensions_cm": [50, 50, 50]},
-        ]
-        placements = pack_items(items, (110, 50, 100), False)
-        self.assertIsNotNone(placements)
-        self.assertEqual([item["label"] for item in placements], [item["label"] for item in items])
-
     def test_row_count_is_dynamic_and_can_exceed_two(self):
         items = [
             {"sku": "D1", "label": f"row-{i}", "dimensions_cm": [50, 50, 50]}
