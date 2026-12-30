@@ -167,6 +167,7 @@ if saved_result:
     result_columns[2].metric("最低单柜利用率", f"{lowest_utilization:.1%}")
     result_columns[3].metric("平均单柜利用率", f"{average_utilization:.1%}")
     st.caption("当前展示的是多轮搜索找到的较优方案：优先减少货柜数量，其次提高最低单柜利用率，并尽量让各柜装载更均衡；不保证数学意义上的全局最优。")
+    st.info("装载规则：上层沙发底面必须由下层沙发顶部完整支撑；程序会动态识别层数和排数，并优先装入当前能够使用最高支撑平台的产品。位置表中的层号、排号由实际坐标计算。")
 
     for plan in container_plans:
         index = plan["container_index"]
