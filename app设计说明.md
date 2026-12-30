@@ -31,20 +31,20 @@ Streamlit 页面入口层，负责用户交互和模块协调。页面层不实�
 
 ## 6. 调用关系
 
-1. 调用 `optimizer.find_multi_container_plan(items, container, allow_rotate, search_iterations)`。
+1. 调用 `optimizer.find_multi_container_plan(items, container, allow_rotate, search_iterations, progress_callback)`；回调更新 Streamlit 进度条、当前尝试次数和当前最佳柜数。
 2. 若返回 `None`，展示未能安排全部产品的提示，并清除之前的结果。
-3. 若成功，结果为按柜分组的列表，每组包含 `container_index`、`placements`、`summary`，保存到会话状态。每个 placement 除产品标识和 box 外，还包含 optimizer 根据坐标生成的 `layer_index`、`row_index`。
+3. optimizer 只返回空间摆放结果及汇总；随后调用 `loading_order.generate_loading_order(placements)`，生成单独的 `loading_order` 列表。保存结果时同时保存 placements 与 loading_order。每个 placement 除产品标识和 box 外，还包含 optimizer 根据坐标生成的 `layer_index`、`row_index`。
 4. 从会话状态读取结果，将每柜 placements 和 container 逐柜传给 `presentation.render_loading_results`。
 
 ## 7. 页面输出
 
 展示总套数、每套组合、沙发总件数、搜索轮数、所需货柜总数；逐柜展示件数、体积利用率、位置明细、CSV、完整三维装柜图和逐件装柜动画。结果摘要突出最低单柜利用率和平均单柜利用率。
 
-逐件动画由 presentation 模块管理：每柜独立进度，点击一次“装入下一件”只显示该柜下一件，点击“重新开始动画”回到空柜；不自动播放。动画显示最终方案中的摆放顺序，不参与重新计算。动画按钮触发页面 rerun 后，app 必须仍从会话状态恢复计算结果。
+逐件动画由 presentation 模块管理：每柜独立进度，点击一次“装入下一件”只显示该柜下一件，点击“重新开始动画”回到空柜；不自动播放。动画只使用 loading_order，不触发 optimizer 或重新计算坐标。动画按钮触发页面 rerun 后，app 必须仍从会话状态恢复计算结果。
 
 ## 8. 当前边界
 
-不负责编辑或保存产品 JSON；多轮随机搜索不保证货柜数量全局最少。optimizer 只实现简化的 +X 直线门口通道检查和包装长方体几何支撑，不模拟实际门洞尺寸、叉车/人工搬运轨迹，也不判断重量、承重、堆叠强度、绑扎、安全间隙和异型产品。货柜预设尺寸是参考值。每柜分配可能跨越不同套装，不保证一套产品全部位于同一柜。
+不负责编辑或保存产品 JSON；多轮随机搜索不保证货柜数量全局最少。optimizer 只计算包装长方体的几何位置和完整支撑；loading_order 只根据已计算坐标安排顺序，不模拟实际门洞尺寸、叉车/人工搬运轨迹，也不判断重量、承重、堆叠强度、绑扎、安全间隙和异型产品。货柜预设尺寸是参考值。每柜分配可能跨越不同套装，不保证一套产品全部位于同一柜。
 
 ## 9. 修改要求
 
