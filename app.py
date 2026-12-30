@@ -68,6 +68,20 @@ with st.sidebar:
         "多轮搜索次数", min_value=10, max_value=100, value=30, step=10,
         help="程序会尝试不同的沙发装柜顺序。次数越多，通常越有机会找到更均衡的方案，但计算时间也会增加。",
     )
+    min_package_side = min(
+        float(value)
+        for sofa in config["sofas"].values()
+        for value in sofa["dimensions_cm"]
+    )
+    max_overhang_cm = max(0.0, min_package_side / 2 - 0.1)
+    overhang_cm = float(st.number_input(
+        "底面四边最大悬挑距离 (cm)",
+        min_value=0.0,
+        max_value=max_overhang_cm,
+        value=min(10.0, max_overhang_cm),
+        step=1.0,
+        help="沙发底面前、后、左、右四边分别允许突出下方支撑范围的最大距离。设为 0 表示底面必须全部有支撑；悬挑不允许沙发实体互相碰撞。",
+    ))
     st.caption("货柜尺寸为参考值，装柜前请核对实际箱体和门洞尺寸。")
 
 st.subheader("每套沙发组合")
