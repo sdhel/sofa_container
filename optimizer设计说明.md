@@ -18,6 +18,7 @@
 - `intersects(a,b)`：判断两个长方体是否发生体积重叠；边界相接不视为重叠。
 - `_is_fully_supported(candidate, placed, overhang_cm)`：调用 support_geometry.py 检查候选件底面内缩 `overhang_cm` 后的核心区域，是否被同一高度的一件或多件已放置产品顶部完整覆盖；四边各允许最多该距离的悬挑。
 - `_annotate_rows_and_layers(placements, overhang_cm=0)`：按 X/Y 坐标生成排号和列号；调用 support_geometry.py 按同一悬挑参数下的支撑依赖计算实际物理层级。
+- `_find_position_for_item(...)`：除已有极点外，根据悬挑参数生成 X/Y 正负偏移候选点，增加边缘错位摆放机会；所有候选仍须通过边界、完整实体碰撞和核心支撑校验。
 - `pack_items(items, container, allow_rotate, overhang_cm=0)`：按候选摆放顺序寻找坐标。候选位置必须满足货柜边界、无碰撞和悬挑参数对应的核心区域完整支撑。
 - `_candidate_orders(items)`：首个策略按相对摆放优先级从高到低、同级体积从大到小排序；并保留体积、最大边、高度、最短边、长度、宽度等原有去重排序。
 - `_count_elevated_items(plan, sku)`：统计指定型号中实际支撑层级大于 1 的件数。
