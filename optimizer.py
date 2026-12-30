@@ -5,6 +5,18 @@ from itertools import permutations
 from support_geometry import annotate_support_layers, rectangles_cover_footprint
 
 
+DEFAULT_WEIGHT_PRIORITIES = {"D1": 1.0, "D2": 2.0, "D3": 3.0}
+
+
+def _weight_priority(item):
+    """读取相对摆放优先级；该数值不是实际重量。"""
+    value = item.get("weight_priority", DEFAULT_WEIGHT_PRIORITIES.get(item.get("sku"), 1.0))
+    value = float(value)
+    if value <= 0:
+        raise ValueError(f"{item.get('sku', '产品')} weight_priority 必须大于 0")
+    return value
+
+
 def get_orientations(dimensions, allow_rotate=True):
     dims = tuple(float(v) for v in dimensions)
     if not allow_rotate:
@@ -96,6 +108,7 @@ def _add_placement(item, box, placed, points, container):
         "label": item["label"],
         "box": box,
         "original_dimensions_cm": dims,
+        "weight_priority": _weight_priority(item),
     }
     placed.append(placement)
 
@@ -134,6 +147,7 @@ def pack_items(items, container, allow_rotate=True):
 
 def _candidate_orders(items):
     sorters = (
+        lambda item: (_weight_priority(item), item["dimensions_cm"][0] * item["dimensions_cm"][1] * item["dimensions_cm"][2]),
         lambda item: item["dimensions_cm"][0] * item["dimensions_cm"][1] * item["dimensions_cm"][2],
         lambda item: max(item["dimensions_cm"]),
         lambda item: item["dimensions_cm"][2],
@@ -214,17 +228,33 @@ def _stacking_inversion_metrics(plan, tolerance=1e-9):
     return total_severity, inversion_count
 
 
-def _plan_score(plan):
-    """字典序评分：柜数优先，其次减少大件压小件，再比较利用率。"""
-    if not plan:
-        return (0, 0.0, 0, 0.0, 0.0)
+def _weighted_layer_cost(plan):
+    """计算相对优先级加权层级；越低代表高优先级产品越靠下。"""
+    weighted_layers = 0.0
+    total_priority = 0.0
+    for container_entry in plan:
+        for placement in container_entry.get("placements", []):
+            priority = _weight_priority(placement)
+            box = placement["box"]
+            layer = placement.get("layer_index", 1 if box[2] <= 1e-9 else 2)
+            weighted_layers += priority * layer
+            total_priority += priority
+    return weighted_layers / total_priority if total_priority else 0.0
 
+
+def _plan_score(plan):
+    """字典序评分：柜数优先，再降低高优先级产品层级，然后比较堆叠与利用率。"""
+    if not plan:
+        return (0, 0.0, 0.0, 0, 0.0, 0.0)
+
+    weighted_layer_cost = _weighted_layer_cost(plan)
     inversion_severity, inversion_count = _stacking_inversion_metrics(plan)
     utilizations = [entry["summary"]["volume_utilization"] for entry in plan]
     average = sum(utilizations) / len(utilizations)
     variance = sum((value - average) ** 2 for value in utilizations) / len(utilizations)
     return (
         len(plan),
+        weighted_layer_cost,
         inversion_severity,
         inversion_count,
         -min(utilizations),
