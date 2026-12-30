@@ -1,4 +1,4 @@
-"""纯三维装箱计算模块，不依赖 Streamlit、Pandas 或 Plotly。"""
+"""纯 Python 三维装箱计算模块，不依赖 Streamlit、Pandas 或 Plotly。"""
 from itertools import permutations
 
 
@@ -103,6 +103,58 @@ def find_loading_plan(items, container, allow_rotate=True):
         if result is not None:
             return result
     return None
+
+
+def find_multi_container_plan(items, container, allow_rotate=True):
+    """将全部产品分配到多个相同货柜，返回柜数较少的启发式可行方案。
+
+    每种候选排序均采用逐件装柜策略；当前柜无法容纳下一件时开启新柜。
+    返回 [{"container_index": 1, "placements": [...], "summary": {...}}, ...]。
+    """
+    if not items:
+        return []
+
+    best_plan = None
+    for ordered_items in _candidate_orders(items):
+        bins = []
+        current_items = []
+        current_placements = []
+
+        for item in ordered_items:
+            trial_items = current_items + [item]
+            trial_placements = find_loading_plan(trial_items, container, allow_rotate)
+            if trial_placements is not None:
+                current_items = trial_items
+                current_placements = trial_placements
+                continue
+
+            if not current_items:
+                current_placements = None
+                break
+
+            bins.append(current_placements)
+            current_items = [item]
+            current_placements = find_loading_plan(current_items, container, allow_rotate)
+            if current_placements is None:
+                break
+
+        if current_placements is None:
+            continue
+        if current_items:
+            bins.append(current_placements)
+
+        candidate_plan = [
+            {
+                "container_index": index,
+                "placements": placements,
+                "summary": summarize_plan(placements, container),
+            }
+            for index, placements in enumerate(bins, start=1)
+        ]
+        if best_plan is None or len(candidate_plan) < len(best_plan):
+            best_plan = candidate_plan
+
+    return best_plan
 
 
 def calculate_volume(dimensions):
