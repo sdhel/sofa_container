@@ -1,4 +1,4 @@
-"""装柜结果展示模块：表格、CSV 和 Plotly 3D 图。"""
+"""装柜结果展示模块：表格、CSV、Plotly 3D 图和逐件装柜动画。"""
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -23,7 +23,8 @@ def build_placement_dataframe(placements):
     return pd.DataFrame(rows)
 
 
-def build_3d_figure(placements, container):
+def build_3d_figure(placements, container, title="三维装柜示意图"):
+    """按传入的 placements 绘图；允许空列表以显示尚未装货的空柜。"""
     fig = go.Figure()
     for item in placements:
         x, y, z, dx, dy, dz = item["box"]
@@ -47,7 +48,7 @@ def build_3d_figure(placements, container):
 
     length, width, height = container
     fig.update_layout(
-        title="三维装柜示意图",
+        title=title,
         scene=dict(
             xaxis=dict(title="货柜长度 X (cm)", range=[0, length]),
             yaxis=dict(title="货柜宽度 Y (cm)", range=[0, width]),
@@ -58,6 +59,47 @@ def build_3d_figure(placements, container):
         legend_title="沙发型号",
     )
     return fig
+
+
+def render_loading_animation(placements, container, container_index=None):
+    """每次点击按钮显示下一件已计算好的包装件，不改变其坐标。"""
+    total = len(placements)
+    container_suffix = str(container_index) if container_index is not None else "single"
+    state_key = f"loading_animation_progress_{container_suffix}"
+    progress = min(int(st.session_state.get(state_key, 0)), total)
+    st.session_state[state_key] = progress
+
+    st.subheader("逐件装柜动画")
+    st.caption("每点击一次装入一件；显示顺序采用上方计算完成的摆放方案，不代表实际现场装货顺序。")
+    button_col, reset_col = st.columns(2)
+    with button_col:
+        if st.button(
+            "装入下一件",
+            key=f"loading_animation_next_{container_suffix}",
+            disabled=(progress >= total),
+            type="primary",
+        ):
+            progress = min(progress + 1, total)
+            st.session_state[state_key] = progress
+    with reset_col:
+        if st.button("重新开始动画", key=f"loading_animation_reset_{container_suffix}"):
+            progress = 0
+            st.session_state[state_key] = 0
+
+    st.progress(progress / total if total else 0.0)
+    st.write(f"已装入 **{progress} / {total}** 件")
+    if total and progress == total:
+        st.success("本柜装柜动画已完成。")
+    elif total == 0:
+        st.info("本柜没有需要装入的产品。")
+
+    visible_placements = placements[:progress]
+    title = f"装柜进度：{progress}/{total} 件"
+    st.plotly_chart(
+        build_3d_figure(visible_placements, container, title=title),
+        use_container_width=True,
+        key=f"loading_animation_3d_{container_suffix}",
+    )
 
 
 def render_loading_results(placements, container, container_index=None):
@@ -80,3 +122,4 @@ def render_loading_results(placements, container, container_index=None):
         use_container_width=True,
         key=f"loading_3d_{container_index}" if container_index is not None else "loading_3d",
     )
+    render_loading_animation(placements, container, container_index)
