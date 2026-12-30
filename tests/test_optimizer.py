@@ -4,6 +4,7 @@ from optimizer import (
     _annotate_rows_and_layers,
     _is_fully_supported,
     _plan_score,
+    _candidate_orders,
     find_loading_plan,
     find_multi_container_plan,
     get_orientations,
@@ -92,6 +93,57 @@ class OptimizerTests(unittest.TestCase):
         self.assertIsNotNone(baseline)
         self.assertIsNotNone(expanded)
         self.assertLessEqual(len(expanded), len(baseline))
+
+    def test_candidate_orders_prioritize_d3_then_d2_then_d1(self):
+        items = [
+            {"sku": "D1", "label": "D1", "dimensions_cm": [10, 10, 10]},
+            {"sku": "D2", "label": "D2", "dimensions_cm": [10, 10, 10]},
+            {"sku": "D3", "label": "D3", "dimensions_cm": [10, 10, 10]},
+        ]
+        orders = _candidate_orders(items)
+        self.assertEqual([item["sku"] for item in orders[0]], ["D3", "D2", "D1"])
+
+    def test_loading_plan_places_d3_on_floor_before_d1_when_only_stacking_fits(self):
+        items = [
+            {"sku": "D1", "label": "D1", "dimensions_cm": [10, 10, 10]},
+            {"sku": "D3", "label": "D3", "dimensions_cm": [10, 10, 10]},
+        ]
+        placements = find_loading_plan(items, (10, 10, 20), False)
+        self.assertIsNotNone(placements)
+        by_sku = {item["sku"]: item for item in placements}
+        self.assertEqual(by_sku["D3"]["box"][2], 0)
+        self.assertEqual(by_sku["D1"]["box"][2], 10)
+        self.assertEqual(len(placements), len(items))
+
+    def test_plan_score_prefers_d3_on_lower_physical_layer(self):
+        d3_high = [{
+            "placements": [
+                {"sku": "D3", "weight_priority": 3, "layer_index": 2, "box": (0, 0, 10, 10, 10, 10)},
+                {"sku": "D1", "weight_priority": 1, "layer_index": 1, "box": (0, 0, 0, 10, 10, 10)},
+            ],
+            "summary": {"volume_utilization": 0.9},
+        }]
+        d3_low = [{
+            "placements": [
+                {"sku": "D3", "weight_priority": 3, "layer_index": 1, "box": (0, 0, 0, 10, 10, 10)},
+                {"sku": "D1", "weight_priority": 1, "layer_index": 2, "box": (0, 0, 10, 10, 10, 10)},
+            ],
+            "summary": {"volume_utilization": 0.4},
+        }]
+        self.assertLess(_plan_score(d3_low), _plan_score(d3_high))
+
+    def test_container_count_remains_higher_priority_than_layer_preference(self):
+        one_container = [{
+            "placements": [
+                {"sku": "D3", "weight_priority": 3, "layer_index": 2, "box": (0, 0, 10, 10, 10, 10)}
+            ],
+            "summary": {"volume_utilization": 0.2},
+        }]
+        two_containers = [
+            {"placements": [{"sku": "D3", "weight_priority": 3, "layer_index": 1, "box": (0, 0, 0, 10, 10, 10)}], "summary": {"volume_utilization": 0.8}},
+            {"placements": [], "summary": {"volume_utilization": 0.0}},
+        ]
+        self.assertLess(_plan_score(one_container), _plan_score(two_containers))
 
     def test_plan_score_prefers_fewer_containers(self):
         one_container = [{"summary": {"volume_utilization": 0.3}}]
