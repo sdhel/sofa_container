@@ -13,7 +13,7 @@ def placement(label, row, layer, box):
     }
 
 
-class LoadingOrderCsvTests(unittest.TestCase):
+class LoadingOrderTableTests(unittest.TestCase):
     def test_rows_follow_loading_order_exactly(self):
         loading_order = [
             placement("inside-bottom", 1, 1, (0, 0, 0, 50, 50, 50)),
@@ -27,7 +27,7 @@ class LoadingOrderCsvTests(unittest.TestCase):
         )
         self.assertEqual(dataframe["安装顺序"].tolist(), [1, 2, 3])
 
-    def test_csv_has_location_and_dimension_columns(self):
+    def test_table_has_location_and_dimension_columns(self):
         loading_order = [
             placement("sofa", 2, 3, (10, 20, 30, 40, 50, 60)),
         ]
@@ -40,7 +40,7 @@ class LoadingOrderCsvTests(unittest.TestCase):
             [2, 3, 10, 20, 30, 40, 50, 60],
         )
 
-    def test_empty_order_keeps_csv_headers(self):
+    def test_empty_order_keeps_table_columns(self):
         dataframe = build_loading_order_dataframe([])
         self.assertEqual(len(dataframe), 0)
         self.assertIn("安装顺序", dataframe.columns)
