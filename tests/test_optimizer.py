@@ -2,6 +2,7 @@ import unittest
 
 from optimizer import (
     _annotate_rows_and_layers,
+    _find_position_for_item,
     _is_fully_supported,
     _plan_score,
     _candidate_orders,
@@ -279,6 +280,31 @@ class OptimizerTests(unittest.TestCase):
         # 候选件已经按旋转后的 dx=90, dy=210 传入；下层平台无法包含其 Y 尺寸。
         placed = [{"box": (0, 0, 0, 210, 100, 85)}]
         self.assertFalse(_is_fully_supported((0, 0, 85, 90, 210, 85), placed))
+
+    def test_ten_cm_overhang_allows_sofa_15_next_to_sofa_8_without_collision(self):
+        # #7 位于地面并支撑 #15 的内缩核心；#10 与 #15 的 Y 边界相接，#8 与 #15 的 X 边界相接。
+        placed = [
+            {"label": "#7", "box": (180, 90, 0, 160, 90, 85)},
+            {"label": "#10", "box": (210, 0, 85, 90, 100, 85)},
+            {"label": "#8", "box": (0, 90, 85, 210, 90, 85)},
+        ]
+        candidate = (210, 100, 85, 100, 90, 85)
+        self.assertTrue(_is_fully_supported(candidate, placed, overhang_cm=10))
+        self.assertFalse(_is_fully_supported(candidate, placed, overhang_cm=0))
+        self.assertTrue(all(not intersects(candidate, item["box"]) for item in placed))
+
+    def test_position_search_generates_overhang_offset_candidate(self):
+        placed = [
+            {"label": "#7", "box": (180, 90, 0, 160, 90, 85)},
+            {"label": "#10", "box": (210, 0, 85, 90, 100, 85)},
+            {"label": "#8", "box": (0, 90, 85, 210, 90, 85)},
+        ]
+        item = {"sku": "D1", "label": "#15", "dimensions_cm": [100, 90, 85]}
+        box = _find_position_for_item(
+            item, placed, [(210, 90, 85)], (500, 235, 269),
+            allow_rotate=False, overhang_cm=10,
+        )
+        self.assertEqual(box, (210, 100, 85, 100, 90, 85))
 
     def test_support_gap_is_rejected(self):
         placed = [

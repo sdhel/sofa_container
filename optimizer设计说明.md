@@ -4,7 +4,7 @@
 纯 Python 三维长方体摆放位置计算核心。不依赖 Streamlit、Pandas 或 Plotly。只负责决定每件产品的最终坐标、方向及几何分组编号，不负责安装顺序。支撑几何与层级计算统一委托给 support_geometry.py。
 
 ## 2. 输入与输出契约
-单柜输入 items 为列表，每项包含 `sku`、`label`、`dimensions_cm=[L,W,H]`；container 为内部长宽高三元组；allow_rotate 为布尔值。
+单柜输入 items 为列表，每项包含 `sku`、`label`、`dimensions_cm=[L,W,H]`；container 为内部长宽高三元组；allow_rotate 为布尔值；`overhang_cm` 为底面四边最大悬挑距离（cm），页面默认 10cm。为兼容旧调用，纯算法 API 未显式传参时默认 0cm。
 
 单柜成功返回 placements 列表，每项包含 sku、label、box、original_dimensions_cm、row_index、column_index、layer_index。box 为 `(x,y,z,dx,dy,dz)`。
 - `row_index`：按所有产品的 X 起点坐标从小到大动态编号，代表排 X。
@@ -16,23 +16,26 @@
 - `_weight_priority(item)`：读取 item 或型号默认的相对摆放优先级，拒绝非正值；默认 D3=3、D2=2、D1=1。
 - `get_orientations(dimensions, allow_rotate)`：生成允许的轴向尺寸排列。
 - `intersects(a,b)`：判断两个长方体是否发生体积重叠；边界相接不视为重叠。
-- `_is_fully_supported(candidate, placed)`：调用 support_geometry.py 检查候选件底面是否被同一高度的一件或多件已放置产品顶部完整覆盖。
-- `_annotate_rows_and_layers(placements)`：按 X/Y 坐标生成排号和列号；调用 support_geometry.py 按完整支撑依赖计算实际物理层级。
-- `pack_items(items, container, allow_rotate)`：按候选摆放顺序寻找坐标。候选位置必须满足货柜边界、无碰撞和完整支撑。
+- `_is_fully_supported(candidate, placed, overhang_cm)`：调用 support_geometry.py 检查候选件底面内缩 `overhang_cm` 后的核心区域，是否被同一高度的一件或多件已放置产品顶部完整覆盖；四边各允许最多该距离的悬挑。
+- `_annotate_rows_and_layers(placements, overhang_cm=0)`：按 X/Y 坐标生成排号和列号；调用 support_geometry.py 按同一悬挑参数下的支撑依赖计算实际物理层级。
+- `_find_position_for_item(...)`：除已有极点外，根据悬挑参数生成 X/Y 正负偏移候选点，增加边缘错位摆放机会；所有候选仍须通过边界、完整实体碰撞和核心支撑校验。
+- `pack_items(items, container, allow_rotate, overhang_cm=0)`：按候选摆放顺序寻找坐标。候选位置必须满足货柜边界、无碰撞和悬挑参数对应的核心区域完整支撑。
 - `_candidate_orders(items)`：首个策略按相对摆放优先级从高到低、同级体积从大到小排序；并保留体积、最大边、高度、最短边、长度、宽度等原有去重排序。
 - `_count_elevated_items(plan, sku)`：统计指定型号中实际支撑层级大于 1 的件数。
 - `_d1_layer_cost(plan)`：汇总 D1 的实际支撑层级，数值越低表示 D1 整体越靠下。
 - `_plan_score(plan)`：对完整多柜方案进行字典序评分，严格执行“柜数、D3 上层件数、D2 上层件数、D1 层级、空间利用率”的优先级。
-- `find_loading_plan(items, container, allow_rotate)`：依次尝试候选排序，返回第一份完整单柜可行摆放方案。
-- `find_multi_container_plan(...)`：尝试确定性候选排序及随机排序搜索，并报告进度。
+- `find_loading_plan(items, container, allow_rotate, overhang_cm=0)`：依次尝试候选排序，返回第一份完整单柜可行摆放方案。
+- `find_multi_container_plan(..., overhang_cm=0)`：尝试确定性候选排序及随机排序搜索，并报告进度；同一悬挑参数贯穿所有候选布局和层级标注。
 - `calculate_volume(dimensions)`：计算长方体体积。
 - `summarize_plan(placements, container)`：返回件数、货柜体积、已用包装体积和体积利用率。
 
 ## 4. 支撑约束
 - 地面 Z=0 视为完整支撑。
-- 任何 Z>0 的候选件，其整个底面必须由同一 Z 高度的下层支撑顶面完整覆盖。
-- 支撑平台可以由一件或多件下层产品组成；以所有支撑顶面矩形的并集判断覆盖，不要求必须由单件独立覆盖。
-- 多件组合支撑时，各矩形之间不得有缝隙；不得局部覆盖、悬空、搭边或使用不同高度的顶面拼接。
+- 非地面候选件底面四边分别允许向外悬挑最多 `overhang_cm`；支撑检查对象为底面向内缩进该距离后形成的核心矩形，核心必须被同一 Z 高度的一件或多件下层支撑顶面完整覆盖。
+- 若内缩后的核心长或宽不大于数值容差，则视为无有效支撑核心，不允许摆放。
+- 支撑平台可以由一件或多件下层产品组成；以所有支撑顶面矩形的并集判断核心覆盖，不要求必须由单件独立覆盖。
+- 多件组合支撑时，核心区域内各矩形之间不得有缝隙；不同高度的顶面不能拼接。
+- 悬挑只放宽底面边缘支撑要求，不放宽实体碰撞规则；产品完整包装长方体仍不得相交。
 - 覆盖判断使用旋转后的实际 `dx,dy`，不能使用旋转前底面尺寸。
 - 当前输入没有真实重量 kg 字段；`weight_priority` 仅表达相对摆放偏好，不能声称已实现真实重量排序、重心计算或承重校验。
 
