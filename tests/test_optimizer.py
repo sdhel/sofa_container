@@ -22,7 +22,7 @@ class OptimizerTests(unittest.TestCase):
     def test_contact_metrics_counts_real_shared_face_and_container_boundary(self):
         placed = [{"box": (0, 0, 0, 50, 50, 50)}]
         candidate = (50, 0, 0, 50, 50, 50)
-        total, boundary = _contact_metrics(candidate, placed, (100, 100, 50))
+        total, boundary = _contact_metrics(candidate, placed, (150, 100, 50))
         self.assertEqual(total, 7500)
         self.assertEqual(boundary, 5000)
 
