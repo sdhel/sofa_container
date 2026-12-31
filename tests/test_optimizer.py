@@ -6,6 +6,9 @@ from optimizer import (
     _is_fully_supported,
     _plan_score,
     _candidate_orders,
+    _contact_metrics,
+    _position_score,
+    POSITION_STRATEGIES,
     find_loading_plan,
     find_multi_container_plan,
     get_orientations,
@@ -16,6 +19,43 @@ from optimizer import (
 
 
 class OptimizerTests(unittest.TestCase):
+    def test_contact_metrics_counts_real_shared_face_and_container_boundary(self):
+        placed = [{"box": (0, 0, 0, 50, 50, 50)}]
+        candidate = (50, 0, 0, 50, 50, 50)
+        total, boundary = _contact_metrics(candidate, placed, (100, 100, 50))
+        self.assertEqual(total, 7500)
+        self.assertEqual(boundary, 5000)
+
+    def test_edge_only_touch_does_not_count_as_package_contact(self):
+        placed = [{"box": (0, 0, 0, 50, 50, 50)}]
+        candidate = (50, 50, 0, 50, 50, 50)
+        total, boundary = _contact_metrics(candidate, placed, (100, 100, 50))
+        self.assertEqual(total, boundary)
+
+    def test_compact_strategy_prefers_more_real_contact_at_same_height(self):
+        placed = [{"box": (0, 0, 0, 50, 50, 50)}]
+        less_contact = (50, 20, 0, 50, 50, 50)
+        more_contact = (0, 50, 0, 50, 50, 50)
+        self.assertLess(
+            _position_score(more_contact, placed, (100, 100, 50), "COMPACT"),
+            _position_score(less_contact, placed, (100, 100, 50), "COMPACT"),
+        )
+        self.assertLess(
+            _position_score(less_contact, placed, (100, 100, 50), "LOWEST"),
+            _position_score(more_contact, placed, (100, 100, 50), "LOWEST"),
+        )
+
+    def test_all_position_strategies_prioritize_lower_z_first(self):
+        self.assertEqual(POSITION_STRATEGIES, ("LOWEST", "COMPACT", "WALL_FIRST"))
+        placed = []
+        lower = (0, 0, 0, 20, 20, 20)
+        upper = (0, 0, 20, 20, 20, 20)
+        for strategy in POSITION_STRATEGIES:
+            self.assertLess(
+                _position_score(lower, placed, (100, 100, 100), strategy),
+                _position_score(upper, placed, (100, 100, 100), strategy),
+            )
+
     def test_rotation_generates_six_unique_orientations(self):
         self.assertEqual(len(get_orientations((100, 80, 60), True)), 6)
 
@@ -403,6 +443,13 @@ class OptimizerTests(unittest.TestCase):
         self.assertEqual([event["current"] for event in completed], list(range(1, events[-1]["total"] + 1)))
         self.assertEqual([event["current"] for event in running], list(range(1, events[-1]["total"] + 1)))
         self.assertIn("best_container_count", events[0])
+        self.assertIn(events[0]["position_strategy"], POSITION_STRATEGIES)
+        expected_attempts = (len(_candidate_orders(items)) + 3) * len(POSITION_STRATEGIES)
+        self.assertEqual(events[-1]["total"], expected_attempts)
+        self.assertEqual(
+            {event["position_strategy"] for event in completed},
+            set(POSITION_STRATEGIES),
+        )
 
     def test_search_iterations_must_be_positive_integer(self):
         items = [{"sku": "D1", "label": "D1 #1", "dimensions_cm": [20, 20, 20]}]
