@@ -52,7 +52,7 @@
 排号按 X 起点从小到大编号，列号按 Y 起点从小到大编号；排数和列数动态变化。层号不按 Z 起点分档，而按真实支撑关系递归计算：地板产品为第 1 层；上层产品的层级为其必要支撑件最高层级加 1。若多件产品共同组成完整平台，则使用确定性支撑选择结果中的全部必要支撑件，取其中最高层级加 1。Z 高度只用于识别接触支撑面，不直接决定层号。
 
 ## 6. 多轮搜索和进度回调
-搜索包括确定性候选排序和 search_iterations 轮伪随机打乱。progress_callback 为可选函数；若提供，每次候选尝试开始前和完成后各调用一次，传入 `current`、`total`、`phase`、`best_container_count`、`status`。最后发送 phase/status=complete 的完成事件。
+搜索包括确定性候选排序和 search_iterations 轮伪随机打乱。progress_callback 为可选函数；若提供，每次“产品顺序 × 位置策略”尝试开始前和完成后各调用一次，传入 `current`、`total`、`phase`、`position_strategy`、`best_container_count`、`status`。最后发送 phase/status=complete 的完成事件。
 随机搜索是多起点启发式，不是穷举，也不保证全局最优。
 
 ## 7. 重量优先级与方案评分
