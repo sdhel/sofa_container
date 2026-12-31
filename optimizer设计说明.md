@@ -18,18 +18,26 @@
 - `intersects(a,b)`：判断两个长方体是否发生体积重叠；边界相接不视为重叠。
 - `_is_fully_supported(candidate, placed, overhang_cm)`：调用 support_geometry.py 检查候选件底面内缩 `overhang_cm` 后的核心区域，是否被同一高度的一件或多件已放置产品顶部完整覆盖；四边各允许最多该距离的悬挑。
 - `_annotate_rows_and_layers(placements, overhang_cm=0)`：按 X/Y 坐标生成排号和列号；调用 support_geometry.py 按同一悬挑参数下的支撑依赖计算实际物理层级。
-- `_find_position_for_item(...)`：除已有极点外，根据悬挑参数生成 X/Y 正负偏移候选点，增加边缘错位摆放机会；所有候选仍须通过边界、完整实体碰撞和核心支撑校验。
-- `pack_items(items, container, allow_rotate, overhang_cm=0)`：按候选摆放顺序寻找坐标。候选位置必须满足货柜边界、无碰撞和悬挑参数对应的核心区域完整支撑。
+- `_find_position_for_item(...)`：除已有极点外，根据悬挑参数生成 X/Y 正负偏移候选点；支持 `LOWEST`、`COMPACT`、`WALL_FIRST` 三种位置评分策略。三种策略均先按 Z 高度优先，再分别按原坐标顺序、接触面积、货柜壁接触面积选择；所有候选仍须通过边界、完整实体碰撞和核心支撑校验。
+- `_contact_metrics(candidate, placed, container)`：计算候选件与货柜地板/侧壁/顶壁及已放置包装件之间真实共面的接触面积，不把间隙或悬挑区域算作接触。
+- `POSITION_STRATEGIES`：定义多种位置评分策略；多柜搜索会对候选产品顺序分别运行各策略，并由统一的完整方案评分择优。
+- `pack_items(items, container, allow_rotate, overhang_cm=0, position_strategy='LOWEST')`：按候选摆放顺序和指定位置策略寻找坐标。候选位置必须满足货柜边界、无碰撞和悬挑参数对应的核心区域完整支撑。
 - `_candidate_orders(items)`：首个策略按相对摆放优先级从高到低、同级体积从大到小排序；并保留体积、最大边、高度、最短边、长度、宽度等原有去重排序。
 - `_count_elevated_items(plan, sku)`：统计指定型号中实际支撑层级大于 1 的件数。
 - `_d1_layer_cost(plan)`：汇总 D1 的实际支撑层级，数值越低表示 D1 整体越靠下。
 - `_plan_score(plan)`：对完整多柜方案进行字典序评分，严格执行“柜数、D3 上层件数、D2 上层件数、D1 层级、空间利用率”的优先级。
 - `find_loading_plan(items, container, allow_rotate, overhang_cm=0)`：依次尝试候选排序，返回第一份完整单柜可行摆放方案。
-- `find_multi_container_plan(..., overhang_cm=0)`：尝试确定性候选排序及随机排序搜索，并报告进度；同一悬挑参数贯穿所有候选布局和层级标注。
+- `find_multi_container_plan(..., overhang_cm=0)`：对确定性候选排序和随机排序分别尝试多种位置评分策略，并报告进度；同一悬挑参数贯穿所有候选布局和层级标注。不同策略的完整方案仍统一按 `_plan_score` 严格字典序比较。
 - `calculate_volume(dimensions)`：计算长方体体积。
 - `summarize_plan(placements, container)`：返回件数、货柜体积、已用包装体积和体积利用率。
 
-## 4. 支撑约束
+## 4. 多策略位置搜索
+
+多柜搜索对每种产品排列分别尝试 `LOWEST`、`COMPACT`、`WALL_FIRST` 三种位置策略。三种策略都把较低 Z 作为第一优先级，避免局部位置评分主动把产品抬高；其后分别按原坐标顺序、候选件与周围物体的总接触面积、货柜壁接触面积择优。接触面积只统计真实共面且投影有正面积的接触，不代表承重能力，也不替代支撑核心完整覆盖检查。
+
+多策略只增加候选方案来源，不改变最终方案评分顺序：货柜数量、D3 高层件数、D2 高层件数、D1 层级、空间利用率。搜索仍是启发式增量摆放，已放置产品不会在单次尝试中整体重排，因此不能保证全局最优；增加策略也会增加计算次数。
+
+## 5. 支撑约束
 - 地面 Z=0 视为完整支撑。
 - 非地面候选件底面四边分别允许向外悬挑最多 `overhang_cm`；支撑检查对象为底面向内缩进该距离后形成的核心矩形，核心必须被同一 Z 高度的一件或多件下层支撑顶面完整覆盖。
 - 若内缩后的核心长或宽不大于数值容差，则视为无有效支撑核心，不允许摆放。
