@@ -78,11 +78,11 @@ def has_clear_door_path(candidate, placed, container_length):
 
 
 def _contact_metrics(candidate, placed, container, tolerance=1e-9):
-    """返回候选件与货柜边界/已放置包装件的真实接触面积和货柜壁接触面积。"""
+    """返回候选件与货柜边界/已放置包装件的真实接触面积和边界接触面积。"""
     x, y, z, dx, dy, dz = candidate
     length, width, height = (float(v) for v in container)
     total = 0.0
-    wall = 0.0
+    boundary = 0.0
 
     boundary_faces = (
         (abs(x) <= tolerance, dy * dz),
@@ -95,7 +95,7 @@ def _contact_metrics(candidate, placed, container, tolerance=1e-9):
     for touches, area in boundary_faces:
         if touches:
             total += area
-            wall += area
+            boundary += area
 
     for item in placed:
         ox, oy, oz, odx, ody, odz = item["box"]
@@ -109,7 +109,7 @@ def _contact_metrics(candidate, placed, container, tolerance=1e-9):
         if abs(z + dz - oz) <= tolerance or abs(z - (oz + odz)) <= tolerance:
             total += overlap_x * overlap_y
 
-    return total, wall
+    return total, boundary
 
 
 def _position_score(candidate, placed, container, strategy="LOWEST"):
