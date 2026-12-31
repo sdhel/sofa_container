@@ -84,7 +84,7 @@ def _contact_metrics(candidate, placed, container, tolerance=1e-9):
     total = 0.0
     wall = 0.0
 
-    wall_faces = (
+    boundary_faces = (
         (abs(x) <= tolerance, dy * dz),
         (abs(x + dx - length) <= tolerance, dy * dz),
         (abs(y) <= tolerance, dx * dz),
@@ -92,7 +92,7 @@ def _contact_metrics(candidate, placed, container, tolerance=1e-9):
         (abs(z) <= tolerance, dx * dy),
         (abs(z + dz - height) <= tolerance, dx * dy),
     )
-    for touches, area in wall_faces:
+    for touches, area in boundary_faces:
         if touches:
             total += area
             wall += area
@@ -120,10 +120,10 @@ def _position_score(candidate, placed, container, strategy="LOWEST"):
     if strategy == "LOWEST":
         return (z, y, x, -(dx * dy), dz)
 
-    contact_area, wall_area = _contact_metrics(candidate, placed, container)
+    contact_area, boundary_area = _contact_metrics(candidate, placed, container)
     if strategy == "COMPACT":
-        return (z, -contact_area, -wall_area, y, x, -(dx * dy), dz)
-    return (z, -wall_area, -contact_area, y, x, -(dx * dy), dz)
+        return (z, -contact_area, -boundary_area, y, x, -(dx * dy), dz)
+    return (z, -boundary_area, -contact_area, y, x, -(dx * dy), dz)
 
 
 def _find_position_for_item(
@@ -371,7 +371,8 @@ def _build_multi_container_candidate(ordered_items, container, allow_rotate, ove
             current_placements = []
             current_points = [(0.0, 0.0, 0.0)]
             box = _find_position_for_item(
-                item, current_placements, current_points, container, allow_rotate, overhang_cm
+                item, current_placements, current_points, container, allow_rotate, overhang_cm,
+                position_strategy,
             )
             if box is None:
                 return None
