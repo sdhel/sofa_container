@@ -7,6 +7,7 @@ from support_geometry import annotate_support_layers, supporting_indices
 
 
 DEFAULT_WEIGHT_PRIORITIES = {"D1": 1.0, "D2": 2.0, "D3": 3.0}
+POSITION_STRATEGIES = ("LOWEST", "COMPACT", "WALL_FIRST")
 
 
 def _weight_priority(item):
@@ -76,7 +77,59 @@ def has_clear_door_path(candidate, placed, container_length):
     return True
 
 
-def _find_position_for_item(item, placed, points, container, allow_rotate=True, overhang_cm=0.0):
+def _contact_metrics(candidate, placed, container, tolerance=1e-9):
+    """返回候选件与货柜边界/已放置包装件的真实接触面积和货柜壁接触面积。"""
+    x, y, z, dx, dy, dz = candidate
+    length, width, height = (float(v) for v in container)
+    total = 0.0
+    wall = 0.0
+
+    wall_faces = (
+        (abs(x) <= tolerance, dy * dz),
+        (abs(x + dx - length) <= tolerance, dy * dz),
+        (abs(y) <= tolerance, dx * dz),
+        (abs(y + dy - width) <= tolerance, dx * dz),
+        (abs(z) <= tolerance, dx * dy),
+        (abs(z + dz - height) <= tolerance, dx * dy),
+    )
+    for touches, area in wall_faces:
+        if touches:
+            total += area
+            wall += area
+
+    for item in placed:
+        ox, oy, oz, odx, ody, odz = item["box"]
+        overlap_y = max(0.0, min(y + dy, oy + ody) - max(y, oy))
+        overlap_z = max(0.0, min(z + dz, oz + odz) - max(z, oz))
+        overlap_x = max(0.0, min(x + dx, ox + odx) - max(x, ox))
+        if abs(x + dx - ox) <= tolerance or abs(x - (ox + odx)) <= tolerance:
+            total += overlap_y * overlap_z
+        if abs(y + dy - oy) <= tolerance or abs(y - (oy + ody)) <= tolerance:
+            total += overlap_x * overlap_z
+        if abs(z + dz - oz) <= tolerance or abs(z - (oz + odz)) <= tolerance:
+            total += overlap_x * overlap_y
+
+    return total, wall
+
+
+def _position_score(candidate, placed, container, strategy="LOWEST"):
+    """按指定策略评价已通过硬约束的候选位置；所有策略都先偏好较低 Z。"""
+    if strategy not in POSITION_STRATEGIES:
+        raise ValueError(f"未知位置策略: {strategy}")
+    x, y, z, dx, dy, dz = candidate
+    if strategy == "LOWEST":
+        return (z, y, x, -(dx * dy), dz)
+
+    contact_area, wall_area = _contact_metrics(candidate, placed, container)
+    if strategy == "COMPACT":
+        return (z, -contact_area, -wall_area, y, x, -(dx * dy), dz)
+    return (z, -wall_area, -contact_area, y, x, -(dx * dy), dz)
+
+
+def _find_position_for_item(
+    item, placed, points, container, allow_rotate=True, overhang_cm=0.0,
+    position_strategy="LOWEST",
+):
     """只为一件产品寻找坐标，不重新摆放已放置产品。"""
     length, width, height = (float(v) for v in container)
     dims = tuple(float(v) for v in item["dimensions_cm"])
@@ -109,7 +162,7 @@ def _find_position_for_item(item, placed, points, container, allow_rotate=True, 
             if not _is_fully_supported(candidate, placed, overhang_cm=overhang_cm):
                 continue
 
-            score = (z, y, x, -(dx * dy), dz)
+            score = _position_score(candidate, placed, container, position_strategy)
             if best is None or score < best[0]:
                 best = (score, candidate)
 
@@ -145,7 +198,7 @@ def _add_placement(item, box, placed, points, container):
     points[:] = sorted(occupied_points)
 
 
-def pack_items(items, container, allow_rotate=True, overhang_cm=0.0):
+def pack_items(items, container, allow_rotate=True, overhang_cm=0.0, position_strategy="LOWEST"):
     """顺序摆放输入产品；每件只计算一次候选坐标，不反复重排已放置产品。"""
     if len(container) != 3 or min(float(v) for v in container) <= 0:
         raise ValueError("货柜尺寸必须是三个大于 0 的数字")
@@ -157,7 +210,9 @@ def pack_items(items, container, allow_rotate=True, overhang_cm=0.0):
     placed = []
     points = [(0.0, 0.0, 0.0)]
     for item in items:
-        box = _find_position_for_item(item, placed, points, container, allow_rotate, overhang_cm)
+        box = _find_position_for_item(
+            item, placed, points, container, allow_rotate, overhang_cm, position_strategy
+        )
         if box is None:
             return None
         _add_placement(item, box, placed, points, container)
@@ -189,10 +244,13 @@ def find_loading_plan(items, container, allow_rotate=True, overhang_cm=0.0):
     """尝试多种候选排序，返回第一份完整单柜可行方案；不保证全局最优。"""
     if not items:
         return []
-    for ordered_items in _candidate_orders(items):
-        result = pack_items(ordered_items, container, allow_rotate, overhang_cm)
-        if result is not None:
-            return result
+    for position_strategy in POSITION_STRATEGIES:
+        for ordered_items in _candidate_orders(items):
+            result = pack_items(
+                ordered_items, container, allow_rotate, overhang_cm, position_strategy
+            )
+            if result is not None:
+                return result
     return None
 
 
@@ -295,7 +353,7 @@ def _plan_score(plan):
         variance,
     )
 
-def _build_multi_container_candidate(ordered_items, container, allow_rotate, overhang_cm=0.0):
+def _build_multi_container_candidate(ordered_items, container, allow_rotate, overhang_cm=0.0, position_strategy="LOWEST"):
     """增量分柜：每件只尝试放入当前柜一次，不因新增产品而重算已放产品坐标。"""
     bins = []
     current_placements = []
@@ -303,7 +361,8 @@ def _build_multi_container_candidate(ordered_items, container, allow_rotate, ove
 
     for item in ordered_items:
         box = _find_position_for_item(
-            item, current_placements, current_points, container, allow_rotate, overhang_cm
+            item, current_placements, current_points, container, allow_rotate, overhang_cm,
+            position_strategy,
         )
         if box is None:
             if not current_placements:
@@ -352,22 +411,23 @@ def find_multi_container_plan(
         return []
 
     deterministic_orders = _candidate_orders(items)
-    total_attempts = len(deterministic_orders) + search_iterations
+    total_attempts = (len(deterministic_orders) + search_iterations) * len(POSITION_STRATEGIES)
     current_attempt = 0
     best_plan = None
     best_score = None
     seen_orders = set()
 
-    def evaluate_order(ordered_items, phase):
+    def evaluate_order(ordered_items, phase, position_strategy):
         nonlocal best_plan, best_score, current_attempt
         current_attempt += 1
-        signature = tuple(item["label"] for item in ordered_items)
+        signature = (tuple(item["label"] for item in ordered_items), position_strategy)
 
         if progress_callback:
             progress_callback({
                 "current": current_attempt,
                 "total": total_attempts,
                 "phase": phase,
+                "position_strategy": position_strategy,
                 "status": "running",
                 "best_container_count": len(best_plan) if best_plan is not None else None,
             })
@@ -375,7 +435,7 @@ def find_multi_container_plan(
         if signature not in seen_orders:
             seen_orders.add(signature)
             candidate = _build_multi_container_candidate(
-                ordered_items, container, allow_rotate, overhang_cm
+                ordered_items, container, allow_rotate, overhang_cm, position_strategy
             )
             if candidate is not None:
                 score = _plan_score(candidate)
@@ -388,18 +448,23 @@ def find_multi_container_plan(
                 "current": current_attempt,
                 "total": total_attempts,
                 "phase": phase,
+                "position_strategy": position_strategy,
                 "status": "completed",
                 "best_container_count": len(best_plan) if best_plan is not None else None,
             })
 
-    for ordered_items in deterministic_orders:
-        evaluate_order(ordered_items, "deterministic")
-
     rng = random.Random(random_seed)
+    random_orders = []
     for _ in range(search_iterations):
         ordered_items = list(items)
         rng.shuffle(ordered_items)
-        evaluate_order(ordered_items, "random")
+        random_orders.append(ordered_items)
+
+    for position_strategy in POSITION_STRATEGIES:
+        for ordered_items in deterministic_orders:
+            evaluate_order(ordered_items, "deterministic", position_strategy)
+        for ordered_items in random_orders:
+            evaluate_order(ordered_items, "random", position_strategy)
 
     if progress_callback:
         progress_callback({
